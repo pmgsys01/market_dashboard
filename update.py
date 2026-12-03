@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Incremental data update for the market health dashboard.
+
+Fetches only what is new since the last run, straight from each source's API
+(no Claude, no tokens), then rebuilds every output with the pipeline.
+
+    export FMP_API_KEY=...        # or put it in .env as FMP_API_KEY=...
+    python update.py              # fetch new data + rebuild
+    python update.py --no-fetch   # rebuild only
+
+Outputs land in data/out/ (history.json, scores.json, signals.json).
+NOTE: written in a sandbox that could not reach these APIs, so the fetchers
+are untested against live responses. Run once with --verbose and check the
+log before trusting a scheduled run.
+"""
+import argparse, csv, datetime as dt, gzip, io, json, os, subprocess, sys, time
+import urllib.request, urllib.parse
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(ROOT, 'data')
+PIPE = os.path.join(ROOT, 'pipeline')
+STEPS = ['dash90', 'export90', 'build_history90', 'backtest', 'valuation', 'add_valuation',
+         'add_macro', 'add_macro2', 'add_macro3', 'add_macro4', 'build_signals', 'build_scores']
+FMP = 'https://financialmodelingprep.com/stable/'
+UA = {'User-Agent': 'Mozilla/5.0 (market-health-dashboard updater)'}
+VERBOSE = False
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def load_env():
+    p = os.path.join(ROOT, '.env')
+    if os.path.exists(p):
+        for line in open(p):
+            if '=' in line and not line.lstrip().startswith('#'):
+                k, v = line.strip().split('=', 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"\''))
+
+
+def get(url, params=None, as_json=True, tries=3):
+    if params:
+        url += ('&' if '?' in url else '?') + urllib.parse.urlencode(params)
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+                b = r.read()
+            return json.loads(b) if as_json else b
+        except Exception as e:  # noqa: BLE001
+            if i == tries - 1:
+                raise
+            time.sleep(2 * (i + 1))
+
+
+_last_call = [0.0]
+
+
+def fmp(path, **params):
+    """FMP call with a gentle rate limit (Starter plan: 300 calls/min)."""
+    params['apikey'] = os.environ['FMP_API_KEY']
+    wait = 0.21 - (time.time() - _last_call[0])
+    if wait > 0:
+        time.sleep(wait)
+    _last_call[0] = time.time()
+    d = get(FMP + path, params)
+    if isinstance(d, dict) and ('Error Message' in d or 'error' in d):
+        raise RuntimeError(f'FMP {path} {params.get("symbol", "")}: {d}')
+    return d
+
+
+def iso(d):
+    return d.isoformat() if isinstance(d, (dt.date, dt.datetime)) else str(d)[:10]
+
+
+# ---------------------------------------------------------------- prices
+def update_prices():
+    import pandas as pd
+    cp = os.path.join(DATA, 'store/close.csv.gz')
+    vp = os.path.join(DATA, 'store/volume.csv.gz')
+    close = pd.read_csv(cp, index_col=0)
+    vol = pd.read_csv(vp, index_col=0)
+    today = dt.date.today()
+    newc, newv, rescaled, failed = {}, {}, [], []
+    for t in close.columns:
+        s = close[t].dropna()
+        if s.empty:
+            continue
+        last = s.index[-1]
+        frm = (dt.date.fromisoformat(last) - dt.timedelta(days=10)).isoformat()
+        try:
+            rows = fmp('historical-price-eod/dividend-adjusted', symbol=t, **{'from': frm, 'to': iso(today)})
+        except Exception as e:  # noqa: BLE001
+            failed.append(t)
+            if VERBOSE:
+                log('  price fail', t, e)
+            continue
+        if not rows:
+            continue
+        m = {r['date']: r for r in rows}
+        # dividends/splits since last run change FMP's adjusted history: rescale ours on the overlap
+        overlap = [d for d in m if d in s.index and d <= last]
+        if overlap:
+            d0 = max(overlap)
+            k = m[d0]['adjClose'] / s[d0]
+            if abs(k - 1) > 1e-4:
+                close[t] = close[t] * k
+                rescaled.append((t, round(k, 5)))
+        for d, r in m.items():
+            if d > last:
+                newc.setdefault(d, {})[t] = r['adjClose']
+                newv.setdefault(d, {})[t] = r.get('volume')
+    if newc:
+        add_c = pd.DataFrame.from_dict(newc, orient='index').reindex(columns=close.columns)
+        add_v = pd.DataFrame.from_dict(newv, orient='index').reindex(columns=vol.columns)
+        close = pd.concat([close[~close.index.isin(add_c.index)], add_c]).sort_index()
+        vol = pd.concat([vol[~vol.index.isin(add_v.index)], add_v]).sort_index()
+        close.index.name = vol.index.name = 'date'
+        close.to_csv(cp, float_format='%.10g')
+        vol.to_csv(vp, float_format='%.0f')
+    log(f'prices: +{len(newc)} days, {len(rescaled)} rescaled for dividends, {len(failed)} failed {failed[:15]}')
+
+
+def update_unadjusted_prices():
+    """Unadjusted closes (FMP 'light') used for market caps in the valuation panel."""
+    import pandas as pd
+    p = os.path.join(DATA, 'store/px_unadj.csv.gz')
+    px = pd.read_csv(p, index_col=0)
+    new = {}
+    for t in px.columns:
+        s = px[t].dropna()
+        if s.empty:
+            continue
+        last = s.index[-1]
+        try:
+            rows = fmp('historical-price-eod/light', symbol=t, **{'from': last, 'to': iso(dt.date.today())})
+        except Exception:  # noqa: BLE001
+            continue
+        for r in rows or []:
+            if r['date'] > last and 'price' in r:
+                new.setdefault(r['date'], {})[t] = r['price']
+    if new:
+        add = pd.DataFrame.from_dict(new, orient='index').reindex(columns=px.columns)
+        px = pd.concat([px, add]).sort_index()
+        px.index.name = 'date'
+        px.to_csv(p, float_format='%.10g')
+    log(f'unadjusted prices: +{len(new)} days')
+
+
+def update_vix_and_indexes():
+    p = os.path.join(DATA, 'vix_full.json')
+    v = json.load(open(p))  # newest first
+    last = v[0]['date']
+    rows = fmp('historical-price-eod/light', symbol='^VIX', **{'from': last, 'to': iso(dt.date.today())})
+    add = sorted([r for r in rows if r['date'] > last], key=lambda r: r['date'], reverse=True)
+    json.dump(add + v, open(p, 'w'))
+    log(f'VIX: +{len(add)} days')
+
+
+def update_income():
+    """Pull the latest 8 quarters for every holding; merge by period end date."""
+    p = os.path.join(DATA, 'store/income_quarterly.json.gz')
+    inc = json.load(gzip.open(p, 'rt'))
+    keep = ('date', 'filingDate', 'acceptedDate', 'period', 'fiscalYear', 'reportedCurrency', 'netIncome',
+            'revenue', 'weightedAverageShsOutDil', 'weightedAverageShsOut')
+    changed = 0
+    for t, q in inc.items():
+        try:
+            rows = fmp('income-statement', symbol=t, period='quarter', limit=8)
+        except Exception:  # noqa: BLE001
+            continue
+        have = {x['date']: x for x in q}
+        for r in rows or []:
+            slim = {k: r.get(k) for k in keep if k in r}
+            if have.get(r['date']) != slim:
+                have[r['date']] = slim
+                changed += 1
+        inc[t] = sorted(have.values(), key=lambda x: x['date'], reverse=True)
+    json.dump(inc, gzip.open(p, 'wt'), separators=(',', ':'))
+    log(f'quarterly statements: {changed} new or revised quarters')
+
+
+# ---------------------------------------------------------------- macro
+def econ(name, path, years=2):
+    """FMP economic indicator (one call per year; FMP caps each call to about a year)."""
+    fp = os.path.join(DATA, path)
+    cur = json.load(open(fp))
+    have = {x['date'][:10]: x for x in cur}
+    y = dt.date.today().year
+    for yr in range(y - years + 1, y + 1):
+        for r in fmp('economic-indicators', name=name, **{'from': f'{yr}-01-01', 'to': f'{yr}-12-31'}) or []:
+            have[r['date'][:10]] = r
+    out = sorted(have.values(), key=lambda x: x['date'], reverse=True)
+    json.dump(out, open(fp, 'w'))
+    log(f'{name}: latest {out[0]["date"][:10]}')
+
+
+def update_treasury():
+    fp = os.path.join(DATA, 'fund/t10.json')
+    cur = json.load(open(fp))
+    have = {x['date']: x for x in cur}
+    last = max(have)
+    rows = fmp('treasury-rates', **{'from': last, 'to': iso(dt.date.today())}) or []
+    for r in rows:
+        have[r['date']] = {'date': r['date'], 'year10': r.get('year10')}
+    json.dump(sorted(have.values(), key=lambda x: x['date']), open(fp, 'w'))
+    log(f'10y Treasury: +{len([r for r in rows if r["date"] > last])} days')
+
+
+def update_gold():
+    import glob
+    have = {}
+    for f in glob.glob(os.path.join(DATA, 'macro/gold_*.json')):
+        for r in json.load(open(f)):
+            have[r['date']] = r
+    last = max(have)
+    rows = fmp('historical-price-eod/light', symbol='GCUSD', **{'from': last, 'to': iso(dt.date.today())}) or []
+    fp = os.path.join(DATA, 'macro/gold_update.json')
+    old = json.load(open(fp)) if os.path.exists(fp) else []
+    add = [r for r in rows if r['date'] > last]
+    json.dump(old + add, open(fp, 'w'))
+    log(f'gold: +{len(add)} days')
+
+
+def update_ppi():
+    """FRED PPI final demand (PPIFIS), appended to macro/ppi_src.txt rows 'FD YEAR v1..v12'."""
+    b = get('https://fred.stlouisfed.org/graph/fredgraph.csv?id=PPIFIS', as_json=False).decode()
+    vals = {}
+    for row in csv.reader(io.StringIO(b)):
+        if row and row[0][:2] == '20' and row[1] not in ('', '.'):
+            vals[row[0][:7]] = float(row[1])
+    fp = os.path.join(DATA, 'macro/ppi_src.txt')
+    lines = [ln for ln in open(fp).read().splitlines() if not ln.startswith('FD ')]
+    years = sorted({k[:4] for k in vals})
+    for y in years:
+        cells = [f'{vals[f"{y}-{m:02d}"]:g}' if f'{y}-{m:02d}' in vals else 'na' for m in range(1, 13)]
+        lines.append(f'FD {y} ' + ' '.join(cells))
+    open(fp, 'w').write('\n'.join(lines) + '\n')
+    log(f'PPI: latest {max(vals)}')
+
+
+def update_cftc():
+    fp = os.path.join(DATA, 'macro/cftc_es_clean.csv')
+    rows = list(csv.reader(open(fp)))
+    head, body = rows[0], rows[1:]
+    last = max(r[0] for r in body)
+    url = ('https://publicreporting.cftc.gov/resource/gpe5-46if.json?cftc_contract_market_code=13874A'
+           f"&$where=report_date_as_yyyy_mm_dd>'{last}T00:00:00'&$order=report_date_as_yyyy_mm_dd")
+    new = get(url.replace(' ', '%20').replace("'", '%27').replace('>', '%3E'))
+    for r in new:
+        body.append([r['report_date_as_yyyy_mm_dd'][:10], r['open_interest_all'], r['lev_money_positions_long'],
+                     r['lev_money_positions_short'], r['asset_mgr_positions_long'], r['asset_mgr_positions_short']])
+    w = csv.writer(open(fp, 'w', newline=''))
+    w.writerow(head)
+    w.writerows(sorted({r[0]: r for r in body}.values()))
+    log(f'CFTC: +{len(new)} weeks')
+
+
+def update_margin():
+    """FINRA margin statistics workbook; needs openpyxl. Falls back silently if the layout changed."""
+    import pandas as pd
+    url = 'https://www.finra.org/sites/default/files/2021-03/margin-statistics.xlsx'
+    try:
+        df = pd.read_excel(io.BytesIO(get(url, as_json=False)))
+    except Exception as e:  # noqa: BLE001
+        log('margin debt: skipped (', e, ') - add the new month to data/macro/margin_raw.txt by hand')
+        return
+    dcol = next(c for c in df.columns if 'debit' in str(c).lower())
+    mcol = df.columns[0]
+    fp = os.path.join(DATA, 'macro/margin_raw.txt')
+    have = dict(ln.split() for ln in open(fp) if ln.strip())
+    for _, r in df.iterrows():
+        try:
+            k = pd.to_datetime(str(r[mcol])).strftime('%Y-%m')
+            have[k] = str(int(float(r[dcol])))
+        except Exception:  # noqa: BLE001
+            continue
+    open(fp, 'w').write(''.join(f'{k} {have[k]}\n' for k in sorted(have)))
+    log(f'margin debt: latest {max(have)}')
+
+
+def update_put_call():
+    """CNN Fear & Greed put/call component (5-day average). Keeps ~1 year per call, so run at least monthly."""
+    d = get('https://production.dataviz.cnn.io/index/fearandgreed/graphdata')
+    pts = d['put_call_options']['data']
+    fp = os.path.join(DATA, 'macro/cnn_pc_clean.csv')
+    have = {r[0]: r[1] for r in csv.reader(open(fp)) if r and r[0][:2] == '20'}
+    for p in pts:
+        day = dt.datetime.fromtimestamp(p['x'] / 1000, dt.timezone.utc).date().isoformat()
+        have.setdefault(day, repr(p['y']))
+    w = csv.writer(open(fp, 'w', newline=''))
+    for k in sorted(have):
+        w.writerow([k, have[k]])
+    log(f'put/call (CNN): latest {max(have)}')
+
+
+def fetch_all():
+    if not os.environ.get('FMP_API_KEY'):
+        sys.exit('Set FMP_API_KEY (environment or .env file).')
+    for f in (update_prices, update_unadjusted_prices, update_vix_and_indexes, update_income,
+              lambda: econ('federalFunds', 'macro/ff.json'), lambda: econ('CPI', 'fund/cpi.json'),
+              lambda: econ('unemploymentRate', 'macro/unrate.json'),
+              lambda: econ('totalNonfarmPayroll', 'macro/payems.json'),
+              update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call):
+        try:
+            f()
+        except Exception as e:  # noqa: BLE001
+            log('!!', getattr(f, '__name__', 'step'), 'failed:', e)
+
+
+def rebuild():
+    os.makedirs(os.path.join(DATA, 'work'), exist_ok=True)
+    for s in STEPS:
+        log('==', s)
+        r = subprocess.run([sys.executable, os.path.join(PIPE, s + '.py')], cwd=DATA, capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(f'{s} failed:\n{r.stderr[-3000:]}')
+        if VERBOSE:
+            log(r.stdout[-1500:])
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--no-fetch', action='store_true')
+    ap.add_argument('--verbose', action='store_true')
+    a = ap.parse_args()
+    VERBOSE = a.verbose
+    load_env()
+    if not a.no_fetch:
+        fetch_all()
+    rebuild()
+    log('done: data/out/history.json, scores.json, signals.json')
