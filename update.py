@@ -119,8 +119,9 @@ def update_prices():
     if newc:
         add_c = pd.DataFrame.from_dict(newc, orient='index').reindex(columns=close.columns)
         add_v = pd.DataFrame.from_dict(newv, orient='index').reindex(columns=vol.columns)
-        close = pd.concat([close[~close.index.isin(add_c.index)], add_c]).sort_index()
-        vol = pd.concat([vol[~vol.index.isin(add_v.index)], add_v]).sort_index()
+        # merge, don't replace: a backfill for one ticker must keep the other tickers' values on those dates
+        close = add_c.combine_first(close).reindex(columns=close.columns).sort_index()
+        vol = add_v.combine_first(vol).reindex(columns=vol.columns).sort_index()
         close.index.name = vol.index.name = 'date'
         close.to_csv(cp, float_format='%.10g')
         vol.to_csv(vp, float_format='%.0f')
@@ -148,7 +149,7 @@ def update_unadjusted_prices():
                 new.setdefault(r['date'], {})[t] = r['price']
     if new:
         add = pd.DataFrame.from_dict(new, orient='index').reindex(columns=px.columns)
-        px = pd.concat([px, add]).sort_index()
+        px = add.combine_first(px).reindex(columns=px.columns).sort_index()
         px.index.name = 'date'
         px.to_csv(p, float_format='%.10g')
     log(f'unadjusted prices: +{len(new)} days')
