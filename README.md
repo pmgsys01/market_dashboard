@@ -20,6 +20,15 @@ python update.py --no-fetch   # rebuild from what's already in data/
 The fetchers were written in a sandbox without internet access to these APIs: run once with
 `--verbose` and check the log before scheduling it.
 
+## Scheduled updates (GitHub Actions)
+
+`.github/workflows/update.yml` runs Mon–Fri at 22:30 UTC (or by hand from the Actions tab): it runs
+`update.py`, builds `site/index.html` with `site/build.py`, and force-pushes the page and
+`data/out/{history,scores,signals}.json` to the `gh-pages` branch, which GitHub Pages serves.
+It needs a repository secret `FMP_API_KEY`. The fetched data is carried between runs in the
+Actions cache, not committed; when the cache is missing or older than the committed `data/`,
+the run starts from the committed data and catches up.
+
 ## Layout
 
 | Path | What |

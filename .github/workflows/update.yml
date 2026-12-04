@@ -1,0 +1,86 @@
+name: Update data and deploy
+
+on:
+  schedule:
+    - cron: '30 22 * * 1-5'   # Mon–Fri 22:30 UTC (6:30pm EDT / 5:30pm EST), after FMP has the day's close
+  workflow_dispatch:
+
+permissions:
+  contents: write   # push the built site to gh-pages
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # update.py is incremental: it fetches only what is newer than data/.
+      # The latest data/ is kept in the Actions cache rather than committed daily (~70 MB a day).
+      # If the cache is missing or older than what is committed, the committed data is used.
+      - name: Restore data from the last run
+        uses: actions/cache/restore@v4
+        with:
+          path: cached-data
+          key: mh-data-${{ github.run_id }}
+          restore-keys: mh-data-
+
+      - name: Use cached data if it is newer than the repo's
+        run: |
+          python - <<'EOF'
+          import json, os, shutil
+          def last(p):
+              try:
+                  return max(r['date'] for r in json.load(open(os.path.join(p, 'out/history.json')))['rows'])
+              except Exception:
+                  return ''
+          repo, cache = last('data'), last('cached-data')
+          print('repo data through', repo or '-', '| cached data through', cache or '-')
+          if cache and cache >= repo:
+              shutil.rmtree('data')
+              shutil.copytree('cached-data', 'data')
+              print('using cached data')
+          EOF
+
+      - name: Fetch new data and rebuild
+        env:
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+        run: python update.py --verbose
+
+      - name: Build site
+        run: python site/build.py
+
+      - name: Deploy to gh-pages
+        run: |
+          set -e
+          mkdir -p _site/data/out
+          cp site/index.html _site/
+          cp data/out/history.json data/out/scores.json data/out/signals.json _site/data/out/
+          touch _site/.nojekyll
+          asof=$(python -c "import json;print(max(r['date'] for r in json.load(open('data/out/history.json'))['rows']))")
+          cd _site
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Publish dashboard (data through $asof)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+          echo "Deployed data through $asof" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save data for the next run
+        run: rm -rf cached-data data/work && cp -r data cached-data
+
+      - uses: actions/cache/save@v4
+        with:
+          path: cached-data
+          key: mh-data-${{ github.run_id }}
