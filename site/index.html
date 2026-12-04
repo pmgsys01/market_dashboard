@@ -168,7 +168,7 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
 <div class="mh-cards dash-skeleton" id="cards" data-draw="cards" data-source="section_scores"></div>
 <p class="mh-sub">Usual order since 1991 (a tendency, not a rule):<br><b class="mh-dn">Slow top:</b> Breadth → Trend (breadth often weakens weeks before the peak)<br><b class="mh-dn">Sudden shock:</b> all three within days, usually Momentum first<br><b class="mh-up">Way back up:</b> Momentum → Breadth → Trend (about 2 weeks, 4 weeks, 1–3 months after the low)<br> The last line on each card says how stretched its score is against its past year: Normal within ±1σ, Stretched high or low from ±1σ, Overbought or Oversold from ±2σ.</p>
 <h2 class="mh-h2" id="where">Where we are</h2>
-<p class="mh-sub">Each chart places a section by its regime (up and down: the score's average over the period) and its stretch (left and right: today's score minus a shorter average, in standard deviations of the score over the past year). Corners: Buy, a dip in an uptrend; Hold, strong but stretched; Watch, a selling climax; Sell, a bear-market rally. The 20 dots trace the path over the period, pale for older and full color for recent; hover a dot for its date.</p>
+<p class="mh-sub">Each chart places a section by its score (up and down) and how stretched that score is: its σ against its own 1-year average (left and right). Corners: Buy, a dip in an uptrend; Hold, strong but stretched; Watch, a selling climax; Sell, a bear-market rally. The 20 dots trace the last 20 trading days, pale for older and full color for recent; hover a dot for its date.</p>
 <div id="quads" class="dash-skeleton" data-draw="quads" data-source="history" style="min-height:300px"></div>
 
 
@@ -797,78 +797,6 @@ window.mhPlayToggle = () => {
   dash.draw('quads'); window.mhPlaySync();
 };
 if (!window.mhPlayBound) { window.mhPlayBound = true; document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.mh-playbtn')) window.mhPlayToggle(); }); }
-window.mhHorizons = [
-  { key: 'SIG', name: 'Score vs 1-year σ', old: true },
-  { key: '1Y', name: '1 year', reg: 252, str: 63, step: 12 },
-  { key: '6M', name: '6 months', reg: 126, str: 42, step: 6 },
-  { key: '3M', name: '3 months', reg: 63, str: 21, step: 3 },
-  { key: '1M', name: '1 month', reg: 21, str: 10, step: 1 }
-];
-window.mhQB = { buy: ['Buy', '#2fae5f', '#c9efd6'], hold: ['Hold', '#e0a400', '#f6e3a6'], watch: ['Watch', '#3b82f6', '#cfe0ff'], sell: ['Sell', '#e5484d', '#f9c9ca'] };
-window.mhQuad2 = (s, hrs, ti, cfg, v) => {
-  const QB = window.mhQB;
-  const qOf = (z, sc) => sc >= 50 ? (z < 0 ? QB.buy : QB.hold) : (z < 0 ? QB.watch : QB.sell);
-  const vals = hrs.map((r) => (r[s] == null ? NaN : +r[s]));
-  const mean = (i, n) => { if (i - n + 1 < 0) return NaN; let a = 0; for (let j = i - n + 1; j <= i; j++) a += vals[j]; return a / n; };
-  const sdv = (i) => { const n = 252; if (i - n + 1 < 0) return NaN; const mu = mean(i, n); let a = 0; for (let j = i - n + 1; j <= i; j++) a += (vals[j] - mu) ** 2; return Math.sqrt(a / (n - 1)); };
-  const pt = (i) => { const y = mean(i, cfg.reg), x = (vals[i] - mean(i, cfg.str)) / sdv(i); return isFinite(x) && isFinite(y) ? { i, x, y, date: hrs[i].date } : null; };
-  const pts = [];
-  for (let k = 19; k >= 0; k--) { const idx = ti - k * cfg.step; if (idx >= 0 && (cfg.minIdx == null || idx >= cfg.minIdx)) { const p = pt(idx); if (p) pts.push(p); } }
-  const qc = mhEl('div', 'mh-card');
-  qc.style.position = 'relative';
-  qc.append(mhEl('div', 'k', s));
-  if (!pts.length || pts[pts.length - 1].i !== ti) { qc.append(mhEl('div', 'ch', 'Not enough history for this date.')); return qc; }
-  const cur = pts[pts.length - 1], cq = qOf(cur.x, cur.y);
-  const W = 160, H = 132, m = { l: 20, r: 4, t: 4, b: 18 };
-  const xq = d3.scaleLinear().domain([-3, 3]).range([m.l, W - m.r]).clamp(true);
-  const yq = d3.scaleLinear().domain([0, 100]).range([H - m.b, m.t]).clamp(true);
-  const svg = d3.select(qc).append('svg').attr('viewBox', '0 0 ' + W + ' ' + H).attr('width', '100%').style('display', 'block').style('margin-top', '6px')
-    .attr('role', 'img').attr('aria-label', v + ' ' + s + ', ' + cfg.name + ': ' + cq[0] + ' corner, regime ' + Math.round(cur.y) + ', stretch ' + cur.x.toFixed(1) + ' sigma');
-  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'none').style('stroke', 'var(--color-border-line)');
-  svg.append('line').attr('x1', xq(0)).attr('x2', xq(0)).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3');
-  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yq(50)).attr('y2', yq(50)).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3');
-  const axs = (sel) => sel.style('font-size', '7px').style('fill', 'var(--color-fg-muted)').style('font-family', 'var(--font-anthropic-sans)').style('font-variant-numeric', 'tabular-nums');
-  axs(svg.append('g').selectAll('text').data([0, 50, 100]).join('text').attr('x', m.l - 3).attr('y', (d) => yq(d) + (d === 100 ? 6 : d === 0 ? -1 : 2.5)).attr('text-anchor', 'end').text((d) => d));
-  axs(svg.append('g').selectAll('text').data([-3, -2, -1, 0, 1, 2, 3]).join('text').attr('x', (d) => xq(d)).attr('y', H - m.b + 8).attr('text-anchor', (d) => d === -3 ? 'start' : d === 3 ? 'end' : 'middle').text((d) => (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d)));
-  axs(svg.append('text').attr('x', (m.l + W - m.r) / 2).attr('y', H - 1).attr('text-anchor', 'middle').text('σ vs ' + cfg.str + '-day avg'));
-  axs(svg.append('text').attr('transform', 'translate(6,' + ((m.t + H - m.b) / 2) + ') rotate(-90)').attr('text-anchor', 'middle').text(cfg.reg + '-day avg score'));
-  const LH = 8;
-  const ql = [
-    [m.l + 3, m.t + 9, 'start', QB.buy, ['A dip in an', 'uptrend, often a', 'buying chance']],
-    [W - m.r - 3, m.t + 9, 'end', QB.hold, ['Strong, but', 'stretched; it can', 'stay that way']],
-    [m.l + 3, H - m.b - 4 - 3 * LH, 'start', QB.watch, ['A selling climax,', 'but there can be', 'more downside']],
-    [W - m.r - 3, H - m.b - 4 - 3 * LH, 'end', QB.sell, ['A bear-market', 'rally, often a', 'selling chance']]
-  ];
-  const qt = svg.append('g').style('pointer-events', 'none').selectAll('text').data(ql).join('text').attr('x', (d) => d[0]).attr('y', (d) => d[1]).attr('text-anchor', (d) => d[2]).style('font-size', '7px').style('font-family', 'var(--font-anthropic-sans)');
-  qt.selectAll('tspan').data((d) => [[d[0], d[3][0].toUpperCase(), d[3][1], true]].concat(d[4].map((t) => [d[0], t, d[3][1], false]))).join('tspan').attr('x', (p) => p[0]).attr('dy', (p, i) => (i ? LH : 0)).text((p) => p[1])
-    .style('fill', (p) => p[2]).style('font-weight', (p) => (p[3] ? 700 : 400)).style('opacity', (p) => (p[3] ? 1 : 0.75));
-  const px = (p) => xq(p.x), py = (p) => yq(p.y);
-  const past = pts.slice(0, -1);
-  svg.append('g').selectAll('circle').data(past).join('circle').attr('cx', px).attr('cy', py).attr('r', 2.6)
-    .style('fill', (p, i) => { const q = qOf(p.x, p.y); return d3.interpolateRgb(q[2], q[1])(0.15 + 0.85 * i / Math.max(1, past.length - 1)); });
-  if (past.length) svg.append('circle').attr('cx', px(past[0])).attr('cy', py(past[0])).attr('r', 4).style('fill', 'var(--color-panel)').style('stroke', qOf(past[0].x, past[0].y)[2]).attr('stroke-width', 1.75);
-  svg.append('circle').attr('cx', px(cur)).attr('cy', py(cur)).attr('r', 5).style('fill', cq[1]).style('stroke', 'var(--color-bg)').attr('stroke-width', 1.5).style('pointer-events', 'none');
-  const qtip = mhEl('div', 'mh-tip'); qc.append(qtip);
-  const svgNode = svg.node();
-  const showTip = (ev, p) => {
-    const q = qOf(p.x, p.y);
-    const b = mhEl('div', null, q[0]); b.style.cssText = 'color:' + q[1] + ';font-weight:600';
-    qtip.replaceChildren(mhEl('div', 'd', d3.utcFormat('%a %b %-d, %Y')(d3.utcParse('%Y-%m-%d')(p.date))), b, mhEl('div', null, cfg.reg + '-day avg ' + Math.round(p.y) + ' · stretch ' + mhSigned(p.x.toFixed(1)) + 'σ'));
-    qtip.style.display = 'block';
-    const cb = qc.getBoundingClientRect(), sb = svgNode.getBoundingClientRect(), k = sb.width / W;
-    let lx = sb.left - cb.left + px(p) * k + 8, ty = sb.top - cb.top + py(p) * k - qtip.offsetHeight - 6;
-    if (lx + qtip.offsetWidth > cb.width) lx = sb.left - cb.left + px(p) * k - qtip.offsetWidth - 8;
-    if (ty < 0) ty = sb.top - cb.top + py(p) * k + 8;
-    qtip.style.left = lx + 'px'; qtip.style.top = ty + 'px';
-  };
-  svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', px).attr('cy', py).attr('r', 6).style('fill', 'transparent')
-    .on('pointerenter', showTip).on('pointerdown', showTip).on('pointerleave', () => { qtip.style.display = 'none'; });
-  const cap = mhEl('div', 'ch');
-  const cb2 = mhEl('b', null, cq[0]); cb2.style.color = cq[1];
-  cap.append(cb2, ' · avg ' + Math.round(cur.y) + ' · ' + mhSigned(cur.x.toFixed(1)) + 'σ');
-  qc.append(cap);
-  return qc;
-};
 dash.draw('quads', (el) => {
   const h = dash.data('history');
   if (!mhState(el, h.status, 'the history')) return;
@@ -879,44 +807,25 @@ dash.draw('quads', (el) => {
   const want = window.mhHoverDate || window.mhViewEnd;
   if (want) { const j = hrs.findIndex((x) => x.date === want); if (j >= 0) ti = j; }
   const asOf = d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(hrs[ti].date));
-  window.mhHzHidden = window.mhHzHidden || {};
   const bar = mhEl('div', 'mh-rngs'); bar.style.cssText = 'flex-wrap:wrap;margin-bottom:var(--cds-gap-sm)';
-  bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Show or hide horizons');
-  window.mhHorizons.forEach((cfg) => {
-    const on = !window.mhHzHidden[cfg.key];
-    const b = mhEl('button', 'mh-rng' + (on ? ' on' : ''), (on ? '✓ ' : '') + cfg.name, { 'aria-pressed': on ? 'true' : 'false' });
-    b.addEventListener('click', () => { window.mhHzHidden[cfg.key] = on; dash.draw('quads'); });
-    bar.append(b);
-  });
   const playing = !!window.mhAnimTimer;
   const pb = mhEl('button', 'mh-rng' + (playing ? ' on' : ''), playing ? '■ Stop' : '▶ Play the 20 dots', { 'aria-pressed': playing ? 'true' : 'false' });
   pb.style.marginLeft = 'auto';
   pb.addEventListener('click', () => window.mhPlayToggle());
   bar.append(pb);
-  const shown = window.mhHorizons.filter((cfg) => !window.mhHzHidden[cfg.key]);
-  {
-    const lead = shown.length ? shown[shown.length - 1] : null;
-    let ad = null;
-    if (window.mhAnimK && lead) { const st0 = lead.old ? 1 : lead.step; ad = hrs[Math.max(0, ti - (20 - window.mhAnimK) * st0)].date; }
-    if (ad !== (window.mhAnimDate || null)) { window.mhAnimDate = ad; setTimeout(() => ['cards', 's-Trend', 's-Breadth', 's-Momentum', 'list-Trend', 'list-Breadth', 'list-Momentum'].forEach((n) => dash.draw(n)), 0); }
-  }
-  el.replaceChildren(bar, ...(shown.length ? shown.map((cfg) => {
-    const wrap = mhEl('div'); wrap.style.marginBottom = 'var(--cds-gap-md)';
-    const hd = mhEl('div', 'mh-sub'); hd.style.margin = '0 0 6px';
-    const t = mhEl('b', null, cfg.name); t.style.color = 'var(--color-fg)';
-    hd.append(t, ' · as of ' + asOf + ' · ' + (cfg.old ? 'up and down = today\'s score, left and right = its σ vs its 1-year average, a dot every trading day (score and σ move together, so dots mostly run along the diagonal)' : 'regime = ' + cfg.reg + '-day average, stretch vs ' + cfg.str + '-day average, a dot every ' + cfg.step + ' trading day' + (cfg.step > 1 ? 's' : '')));
-    const grid = mhEl('div', 'mh-cards'); grid.style.minHeight = '0'; grid.style.marginBottom = '0';
-    const st = cfg.old ? 1 : cfg.step, fk = window.mhAnimK;
-    const tiF = fk ? Math.max(0, ti - (20 - fk) * st) : ti;
-    window.mhAnimMinDate = fk ? hrs[Math.max(0, ti - 19 * st)].date : null;
-    if (fk) { const fl = mhEl('span', null, ' · ▶ ' + d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(hrs[tiF].date)) + ' (' + fk + '/20)'); fl.style.cssText = 'color:var(--color-fg);font-weight:600'; hd.append(fl); }
-    grid.append(...['Overall', 'Breadth', 'Trend', 'Momentum'].map((s) => cfg.old
-      ? (window.mhQuad && window.mhQuad(s, { score: Math.round(+hrs[tiF][s]) }, hrs[tiF], h, v)) || mhEl('div', 'mh-card', '—')
-      : window.mhQuad2(s, hrs, tiF, fk ? Object.assign({}, cfg, { minIdx: ti - 19 * st }) : cfg, v)));
-    window.mhAnimMinDate = null;
-    wrap.append(hd, grid);
-    return wrap;
-  }) : [mhEl('p', 'mh-sub', 'All horizons are hidden. Tap one above to show it.')]));
+  const fk = window.mhAnimK;
+  const tiF = fk ? Math.max(0, ti - (20 - fk)) : ti;
+  const ad = fk ? hrs[tiF].date : null;
+  if (ad !== (window.mhAnimDate || null)) { window.mhAnimDate = ad; setTimeout(() => ['cards', 's-Trend', 's-Breadth', 's-Momentum', 'list-Trend', 'list-Breadth', 'list-Momentum'].forEach((n) => dash.draw(n)), 0); }
+  const hd = mhEl('div', 'mh-sub'); hd.style.margin = '0 0 6px';
+  const t = mhEl('b', null, 'Score vs 1-year σ'); t.style.color = 'var(--color-fg)';
+  hd.append(t, ' · as of ' + asOf + ' · up and down = today\'s score, left and right = its σ vs its 1-year average, a dot every trading day (score and σ move together, so dots mostly run along the diagonal)');
+  if (fk) { const fl = mhEl('span', null, ' · ▶ ' + d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(hrs[tiF].date)) + ' (' + fk + '/20)'); fl.style.cssText = 'color:var(--color-fg);font-weight:600'; hd.append(fl); }
+  const grid = mhEl('div', 'mh-cards'); grid.style.minHeight = '0'; grid.style.marginBottom = 'var(--cds-gap-md)';
+  window.mhAnimMinDate = fk ? hrs[Math.max(0, ti - 19)].date : null;
+  grid.append(...['Overall', 'Breadth', 'Trend', 'Momentum'].map((s) => mhQuad(s, { score: Math.round(+hrs[tiF][s]) }, hrs[tiF], h, v) || mhEl('div', 'mh-card', '—')));
+  window.mhAnimMinDate = null;
+  el.replaceChildren(bar, hd, grid);
 });
 </script>
 </div>
