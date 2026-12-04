@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market health scorecard</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+/* Stand-ins for the theme variables the Claude dashboard artifact type supplies. */
+:root{
+  --font-anthropic-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-anthropic-serif:ui-serif,Georgia,Cambria,"Times New Roman",serif;
+  --color-bg:#ffffff;--color-panel:#f7f7f5;--color-fg:#1f1e1d;--color-fg-muted:#6b6a68;--color-border-line:#e3e2de;
+  --color-ok:#2e8540;--color-warn:#c98a00;--color-bad:#c8372d;
+  --cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:17px;--cds-font-size-title:28px;
+  --cds-font-weight-medium:600;
+  --cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:16px;--cds-gap-lg:28px;--cds-pad-md:12px;--cds-pad-lg:16px;--cds-radius:10px;
+  --cds-text-secondary:#6b6a68;--cds-chart-axis:#c9c8c3;--cds-chart-grid:#ecebe7;--cds-chart-reference:#9a9893;
+  --cds-surface-popover:#ffffff;--cds-border:#dddcd7;--cds-shadow-popover:0 4px 16px rgba(0,0,0,.12);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --color-bg:#1a1a19;--color-panel:#222221;--color-fg:#ecebe7;--color-fg-muted:#a3a19c;--color-border-line:#383735;
+  --color-ok:#4fb36a;--color-warn:#e0a92e;--color-bad:#e5604f;
+  --cds-text-secondary:#a3a19c;--cds-chart-axis:#4a4946;--cds-chart-grid:#2e2d2b;--cds-chart-reference:#7d7b77;
+  --cds-surface-popover:#2a2a28;--cds-border:#454441;--cds-shadow-popover:0 4px 16px rgba(0,0,0,.5);
+}}
+html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-body);line-height:1.45}
+.site{max-width:1100px;margin:0 auto;padding:28px 20px 48px}
+.dash-skeleton{background:linear-gradient(90deg,var(--color-panel),var(--color-border-line),var(--color-panel));background-size:200% 100%;animation:dash-sk 1.4s ease-in-out infinite;border-radius:var(--cds-radius);color:transparent}
+@keyframes dash-sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
+</style>
+<script>
+// Minimal stand-in for the dashboard runtime: dash.data / dash.draw / dash.calc / dash.colors.
+(() => {
+  const SOURCES = ['history', 'scores', 'signals'];
+  const BASES = ['data/out/', '../data/out/'];   // deployed layout first, then repo layout for local preview
+  const src = {}, calcs = {}, draws = {};
+  let pending = false;
+  const redrawAll = () => {
+    if (pending) return;
+    pending = true;
+    setTimeout(() => { pending = false; Object.keys(draws).forEach((n) => dash.draw(n)); }, 0);
+  };
+  const load = async (name) => {
+    for (const b of BASES) {
+      try {
+        const r = await fetch(b + name + '.json');
+        if (!r.ok) continue;
+        const j = await r.json();
+        return Array.isArray(j) ? j : j.rows;
+      } catch (e) { /* try the next base */ }
+    }
+    throw new Error('could not load ' + name);
+  };
+  const data = (name) => {
+    if (calcs[name]) {
+      const c = calcs[name];
+      const ins = c.inputs.map(data);
+      const bad = ins.find((x) => x.status !== 'ok');
+      if (bad) return { status: bad.status, data: [] };
+      if (!c.out || c.out.src.some((d, i) => d !== ins[i].data)) {
+        try { c.out = { src: ins.map((x) => x.data), r: { status: 'ok', data: c.fn(...ins.map((x) => x.data)) } }; }
+        catch (e) { console.error(e); c.out = { src: ins.map((x) => x.data), r: { status: 'error', data: [] } }; }
+      }
+      return c.out.r;
+    }
+    if (!SOURCES.includes(name)) return { status: 'error', data: [] };
+    if (!src[name]) {
+      src[name] = { status: 'loading', data: [] };
+      load(name)
+        .then((rows) => { src[name] = { status: 'ok', data: rows }; })
+        .catch((e) => { console.error(e); src[name] = { status: 'error', data: [] }; })
+        .then(redrawAll);
+    }
+    return src[name];
+  };
+  const draw = (name, fn) => {
+    if (fn) draws[name] = fn;
+    const f = draws[name];
+    if (!f) return;
+    document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => {
+      try { f(el); } catch (e) { console.error('draw ' + name, e); }
+    });
+  };
+  const calc = (name, spec) => { calcs[name] = { inputs: spec.inputs || [], fn: spec.fn, out: null }; };
+  window.dash = { data, draw, calc, colors: ['#1e7bff', '#e8590c', '#2f9e44', '#ae3ec9', '#f2b705', '#0ca678', '#d6336c', '#495057'] };
+  let w = 0;
+  addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; redrawAll(); } });
+  addEventListener('DOMContentLoaded', () => { w = innerWidth; });
+})();
+</script>
+</head>
+<body>
+<div class="site">
+<!--PAGE-->
+</div>
+</body>
+</html>

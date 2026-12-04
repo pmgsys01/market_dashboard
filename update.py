@@ -30,6 +30,11 @@ def log(*a):
     print(*a, flush=True)
 
 
+def progress(step, i, n, t):
+    if VERBOSE:
+        log(f'  {step} {i}/{n} {t}')
+
+
 def load_env():
     p = os.path.join(ROOT, '.env')
     if os.path.exists(p):
@@ -82,7 +87,8 @@ def update_prices():
     vol = pd.read_csv(vp, index_col=0)
     today = dt.date.today()
     newc, newv, rescaled, failed = {}, {}, [], []
-    for t in close.columns:
+    for i, t in enumerate(close.columns, 1):
+        progress('prices', i, len(close.columns), t)
         s = close[t].dropna()
         if s.empty:
             continue
@@ -127,7 +133,8 @@ def update_unadjusted_prices():
     p = os.path.join(DATA, 'store/px_unadj.csv.gz')
     px = pd.read_csv(p, index_col=0)
     new = {}
-    for t in px.columns:
+    for i, t in enumerate(px.columns, 1):
+        progress('unadjusted prices', i, len(px.columns), t)
         s = px[t].dropna()
         if s.empty:
             continue
@@ -164,7 +171,8 @@ def update_income():
     keep = ('date', 'filingDate', 'acceptedDate', 'period', 'fiscalYear', 'reportedCurrency', 'netIncome',
             'revenue', 'weightedAverageShsOutDil', 'weightedAverageShsOut')
     changed = 0
-    for t, q in inc.items():
+    for i, (t, q) in enumerate(inc.items(), 1):
+        progress('quarterly statements', i, len(inc), t)
         try:
             rows = fmp('income-statement', symbol=t, period='quarter', limit=8)
         except Exception:  # noqa: BLE001

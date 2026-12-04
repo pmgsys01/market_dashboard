@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market health scorecard</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+/* Stand-ins for the theme variables the Claude dashboard artifact type supplies. */
+:root{
+  --font-anthropic-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-anthropic-serif:ui-serif,Georgia,Cambria,"Times New Roman",serif;
+  --color-bg:#ffffff;--color-panel:#f7f7f5;--color-fg:#1f1e1d;--color-fg-muted:#6b6a68;--color-border-line:#e3e2de;
+  --color-ok:#2e8540;--color-warn:#c98a00;--color-bad:#c8372d;
+  --cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:17px;--cds-font-size-title:28px;
+  --cds-font-weight-medium:600;
+  --cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:16px;--cds-gap-lg:28px;--cds-pad-md:12px;--cds-pad-lg:16px;--cds-radius:10px;
+  --cds-text-secondary:#6b6a68;--cds-chart-axis:#c9c8c3;--cds-chart-grid:#ecebe7;--cds-chart-reference:#9a9893;
+  --cds-surface-popover:#ffffff;--cds-border:#dddcd7;--cds-shadow-popover:0 4px 16px rgba(0,0,0,.12);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --color-bg:#1a1a19;--color-panel:#222221;--color-fg:#ecebe7;--color-fg-muted:#a3a19c;--color-border-line:#383735;
+  --color-ok:#4fb36a;--color-warn:#e0a92e;--color-bad:#e5604f;
+  --cds-text-secondary:#a3a19c;--cds-chart-axis:#4a4946;--cds-chart-grid:#2e2d2b;--cds-chart-reference:#7d7b77;
+  --cds-surface-popover:#2a2a28;--cds-border:#454441;--cds-shadow-popover:0 4px 16px rgba(0,0,0,.5);
+}}
+html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-body);line-height:1.45}
+.site{max-width:1100px;margin:0 auto;padding:28px 20px 48px}
+.dash-skeleton{background:linear-gradient(90deg,var(--color-panel),var(--color-border-line),var(--color-panel));background-size:200% 100%;animation:dash-sk 1.4s ease-in-out infinite;border-radius:var(--cds-radius);color:transparent}
+@keyframes dash-sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
+</style>
+<script>
+// Minimal stand-in for the dashboard runtime: dash.data / dash.draw / dash.calc / dash.colors.
+(() => {
+  const SOURCES = ['history', 'scores', 'signals'];
+  const BASES = ['data/out/', '../data/out/'];   // deployed layout first, then repo layout for local preview
+  const src = {}, calcs = {}, draws = {};
+  let pending = false;
+  const redrawAll = () => {
+    if (pending) return;
+    pending = true;
+    setTimeout(() => { pending = false; Object.keys(draws).forEach((n) => dash.draw(n)); }, 0);
+  };
+  const load = async (name) => {
+    for (const b of BASES) {
+      try {
+        const r = await fetch(b + name + '.json');
+        if (!r.ok) continue;
+        const j = await r.json();
+        return Array.isArray(j) ? j : j.rows;
+      } catch (e) { /* try the next base */ }
+    }
+    throw new Error('could not load ' + name);
+  };
+  const data = (name) => {
+    if (calcs[name]) {
+      const c = calcs[name];
+      const ins = c.inputs.map(data);
+      const bad = ins.find((x) => x.status !== 'ok');
+      if (bad) return { status: bad.status, data: [] };
+      if (!c.out || c.out.src.some((d, i) => d !== ins[i].data)) {
+        try { c.out = { src: ins.map((x) => x.data), r: { status: 'ok', data: c.fn(...ins.map((x) => x.data)) } }; }
+        catch (e) { console.error(e); c.out = { src: ins.map((x) => x.data), r: { status: 'error', data: [] } }; }
+      }
+      return c.out.r;
+    }
+    if (!SOURCES.includes(name)) return { status: 'error', data: [] };
+    if (!src[name]) {
+      src[name] = { status: 'loading', data: [] };
+      load(name)
+        .then((rows) => { src[name] = { status: 'ok', data: rows }; })
+        .catch((e) => { console.error(e); src[name] = { status: 'error', data: [] }; })
+        .then(redrawAll);
+    }
+    return src[name];
+  };
+  const draw = (name, fn) => {
+    if (fn) draws[name] = fn;
+    const f = draws[name];
+    if (!f) return;
+    document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => {
+      try { f(el); } catch (e) { console.error('draw ' + name, e); }
+    });
+  };
+  const calc = (name, spec) => { calcs[name] = { inputs: spec.inputs || [], fn: spec.fn, out: null }; };
+  window.dash = { data, draw, calc, colors: ['#1e7bff', '#e8590c', '#2f9e44', '#ae3ec9', '#f2b705', '#0ca678', '#d6336c', '#495057'] };
+  let w = 0;
+  addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; redrawAll(); } });
+  addEventListener('DOMContentLoaded', () => { w = innerWidth; });
+})();
+</script>
+</head>
+<body>
+<div class="site">
+<style>
+.mh{color:var(--color-fg)}
+.mh-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0 0 var(--cds-gap-xs)}
+.mh-take{color:var(--color-fg);margin:0 0 var(--cds-gap-md);font-size:var(--cds-font-size-body);min-height:1.4em}
+.mh-tabs{display:flex;gap:var(--cds-gap-xs);margin:0 0 var(--cds-gap-sm);flex-wrap:wrap}
+.mh-tab{font:inherit;font-size:var(--cds-font-size-caption);padding:6px 14px;border-radius:999px;border:1px solid var(--color-border-line);background-color:var(--color-bg);color:var(--color-fg);cursor:pointer}
+.mh-tab.on{background-color:var(--color-fg);color:var(--color-bg);border-color:var(--color-fg)}
+.mh-sub{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 var(--cds-gap-md)}
+.mh-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--cds-gap-sm);margin-bottom:var(--cds-gap-lg);min-height:120px}
+.mh-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg)}
+.mh-card .k{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.mh-card .n{font-family:var(--font-anthropic-serif);font-size:40px;font-weight:400;font-variant-numeric:tabular-nums;line-height:1.15}
+.mh-card .lab{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium)}
+.mh-card .ch{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums;margin-top:4px}
+.mh-up{color:var(--color-ok)}
+.mh-dn{color:var(--color-bad)}
+.mh-mid{color:var(--color-warn)}
+.mh-h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-lg) 0 var(--cds-gap-xs)}
+.mh-chart{position:relative;min-height:270px;margin-bottom:var(--cds-gap-lg)}
+.mh-chart .ax text{fill:var(--cds-text-secondary);font-size:var(--cds-font-size-caption);font-family:var(--font-anthropic-sans)}
+.mh-chart .ax path,.mh-chart .ax line{stroke:var(--cds-chart-axis)}
+.mh-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:6px 8px;font-size:var(--cds-font-size-caption);white-space:nowrap;display:none;font-variant-numeric:tabular-nums}
+.mh-tip .d{color:var(--cds-text-secondary);margin-bottom:2px}
+.mh-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-bottom:6px}
+.mh-legend i{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:middle;border-radius:2px}
+.mh-sec{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);margin-bottom:var(--cds-gap-md)}
+.mh-sechead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mh-sechead h2{margin:0;font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium)}
+.mh-secscore{font-family:var(--font-anthropic-serif);font-size:28px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mh-secscore small{font-family:var(--font-anthropic-sans);font-size:var(--cds-font-size-caption);margin-left:6px}
+.mh-list{min-height:140px}
+.mh-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:4px 20px;padding:12px 0;border-top:1px solid var(--color-border-line)}
+.mh-row:first-child{border-top:0}
+.mh-l{font-size:var(--cds-font-size-body)}
+.mh-rule{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.mh-val{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums;margin-top:2px}
+.mh-bar{position:relative;height:8px;border-radius:4px;background-image:linear-gradient(90deg,var(--color-bad),var(--color-warn),var(--color-ok));margin:8px 0 6px}
+.mh-dot{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:var(--color-bg);border:3px solid var(--color-fg);transform:translate(-50%,-50%)}
+.mh-ghost{position:absolute;top:50%;width:8px;height:8px;border-radius:50%;background:var(--color-fg-muted);opacity:.55;transform:translate(-50%,-50%)}
+.mh-sc{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums}
+.mh-sc b{font-weight:var(--cds-font-weight-medium);font-size:var(--cds-font-size-body);color:var(--color-fg)}
+.mh-err{font-size:var(--cds-font-size-caption);color:var(--color-bad)}
+@media (max-width:560px){.mh-row{grid-template-columns:1fr}}
+.mh-histhead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:var(--cds-gap-lg) 0 var(--cds-gap-xs)}
+.mh-histhead .mh-h2{margin:0}
+.mh-rngs{display:flex;gap:4px}
+.mh-rng{font:inherit;font-size:var(--cds-font-size-caption);padding:4px 10px;border-radius:999px;border:1px solid var(--color-border-line);background-color:var(--color-bg);color:var(--color-fg);cursor:pointer;font-variant-numeric:tabular-nums}
+.mh-rng.on{background-color:var(--color-fg);color:var(--color-bg);border-color:var(--color-fg)}
+#histchart{min-height:1300px}
+.mh-tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--cds-gap-sm);min-height:150px}
+.mh-tcard{border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-md);background:var(--color-bg)}
+.mh-tcard .t{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium)}
+.mh-tcard .ms{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.mh-tcard .rd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:8px 0 4px}
+.mh-tcard .rv{font-family:var(--font-anthropic-serif);font-size:28px;font-variant-numeric:tabular-nums}
+.mh-pill{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.mh-tcard .ln{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);font-variant-numeric:tabular-nums;margin-top:2px}
+.mh-plabel{font-size:var(--cds-font-size-caption);fill:var(--cds-text-secondary);font-family:var(--font-anthropic-sans)}
+</style>
+
+<div class="mh">
+<h1 class="mh-title" id="top">Market health scorecard</h1>
+<p class="mh-take dash-skeleton" data-draw="take">—</p>
+<div class="mh-tabs" role="tablist" aria-label="Market">
+<button class="mh-tab on" role="tab" aria-selected="true" data-view="SPY">SPY · S&amp;P 500</button>
+<button class="mh-tab" role="tab" aria-selected="false" data-view="RSP">RSP · S&amp;P 500 equal weight</button>
+<button class="mh-tab" role="tab" aria-selected="false" data-view="SOXX">SOXX · Semiconductors</button>
+<button class="mh-tab" role="tab" aria-selected="false" data-view="QQQ">QQQ · Nasdaq-100</button>
+<button class="mh-tab" role="tab" aria-selected="false" data-view="DIA">DIA · Dow 30</button>
+</div>
+<p class="mh-sub">Every signal is scored 0–100: 0 favors the market going down, 100 favors it going up, 50 is neutral. A section's score is the average of its signals; the overall score is the average of the three sections. Daily closes through <span data-draw="asof">—</span>.</p>
+
+<div class="mh-cards dash-skeleton" id="cards" data-draw="cards" data-source="section_scores"></div>
+<p class="mh-sub">Usual order since 1991 (a tendency, not a rule):<br><b class="mh-dn">Slow top:</b> Breadth → Trend (breadth often weakens weeks before the peak)<br><b class="mh-dn">Sudden shock:</b> all three within days, usually Momentum first<br><b class="mh-up">Way back up:</b> Momentum → Breadth → Trend (about 2 weeks, 4 weeks, 1–3 months after the low)<br> The last line on each card says how stretched its score is against its past year: Normal within ±1σ, Stretched high or low from ±1σ, Overbought or Oversold from ±2σ.</p>
+<h2 class="mh-h2" id="where">Where we are</h2>
+<p class="mh-sub">Each chart places a section by its regime (up and down: the score's average over the period) and its stretch (left and right: today's score minus a shorter average, in standard deviations of the score over the past year). Corners: Buy, a dip in an uptrend; Hold, strong but stretched; Watch, a selling climax; Sell, a bear-market rally. The 20 dots trace the path over the period, pale for older and full color for recent; hover a dot for its date.</p>
+<div id="quads" class="dash-skeleton" data-draw="quads" data-source="history" style="min-height:300px"></div>
+
+
+<div class="mh-histhead">
+<h2 class="mh-h2" id="history">Major Charts</h2>
+<div class="mh-rngs" role="group" aria-label="Time range">
+<button class="mh-rng" data-range="21">1M</button>
+<button class="mh-rng on" data-range="63">3M</button>
+<button class="mh-rng" data-range="126">6M</button>
+<button class="mh-rng" data-range="252">1Y</button>
+<button class="mh-rng" data-range="504">2Y</button>
+<button class="mh-rng" data-range="1260">5Y</button>
+<button class="mh-rng" data-range="2520">10Y</button>
+<button class="mh-rng" data-range="5040">20Y</button>
+<button class="mh-rng" data-range="100000">Max</button>
+</div>
+</div>
+<div class="mh-chart dash-skeleton" id="histchart" data-draw="hist" data-source="history"></div>
+
+<section class="mh-sec" id="breadth">
+<div class="mh-sechead"><h2>Breadth</h2><span style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;justify-content:flex-end"><button class="mh-rng mh-playbtn" type="button" aria-pressed="false">▶ Play the 20 dots</button><span class="mh-secscore" data-draw="s-Breadth">—</span></span></div>
+<p class="mh-sub">Are most stocks taking part? The ETF's holdings above key averages, advances against declines, new highs against new lows, and the average stock against the giants.</p>
+<div class="mh-list dash-skeleton" data-draw="list-Breadth" data-source="scores"></div>
+</section>
+
+<section class="mh-sec" id="trend">
+<div class="mh-sechead"><h2>Trend</h2><span style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;justify-content:flex-end"><button class="mh-rng mh-playbtn" type="button" aria-pressed="false">▶ Play the 20 dots</button><span class="mh-secscore" data-draw="s-Trend">—</span></span></div>
+<p class="mh-sub">Is the price direction up? The ETF against its moving averages, where it sits in its 3-month range, and its strength against SPY.</p>
+<div class="mh-list dash-skeleton" data-draw="list-Trend" data-source="scores"></div>
+</section>
+
+<section class="mh-sec" id="momentum">
+<div class="mh-sechead"><h2>Momentum</h2><span style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;justify-content:flex-end"><button class="mh-rng mh-playbtn" type="button" aria-pressed="false">▶ Play the 20 dots</button><span class="mh-secscore" data-draw="s-Momentum">—</span></span></div>
+<p class="mh-sub">Is the move speeding up? RSI, MACD and rate of change on the ETF, McClellan on its holdings, Marty Zweig's breadth thrust, Wayne Whaley's three thrusts from his 2010 Charles H. Dow Award paper (advances, up-volume and price over 5 days), and the VIX.</p>
+<div class="mh-list dash-skeleton" data-draw="list-Momentum" data-source="scores"></div>
+</section>
+
+<details>
+<summary>How the signals are built, and what is left out</summary>
+<p class="mh-sub">The scale for each signal is printed under its name; readings past either end are held at 0 or 100. The small gray dot on each bar is where the score stood a month ago. Breadth, McClellan, up-volume and breadth-thrust signals are computed from each ETF's current holdings: SOXX's 30 from the iShares file of Nov 23, the Dow's 30 and 99 Nasdaq-100 stocks (Electronic Arts and Warner Bros. Discovery have stopped trading and are left out). SPY's and RSP's breadth signals use 492 of the 503 S&amp;P 500 members (11 on the list have no prices since earlier in 2026, mostly after mergers or ticker changes, and are left out), so their breadth readings match; only their trend and momentum, which use each ETF's own price, differ. RSP's equal-weight signal sits near neutral because RSP is itself equal-weighted, and SPY has no strength-against-SPY signal. The same holdings are used for every past day, so earlier index changes are not reflected: further back, breadth leans toward today's survivors and leaves out stocks that later fell out of the index, and stocks that listed later only count from their first trading day. The σ readings show how unusual a score is for that market: today's score minus its average over the past 252 trading days, divided by its standard deviation over the same window. Thrust σ is built in a standard way instead: each of the four raw thrust readings (5-day advance share, 5-day up-volume share, 5-day price change and the 10-day average of the advance share) is turned into standard deviations from its own history since Jan 2016, using only data up to that day; the four are averaged, and that average is standardized again against its own history. So ±1σ, ±2σ and ±3σ mean the same rarity on every tab and in both directions, whatever each signal's thresholds are. Beyond ±1σ is uncommon (the shaded band holds about two-thirds of days) and beyond ±2σ is rare. Scores start Jan 2, 1991, after a year of data to warm up the 200-day and 52-week measures. Before each ETF existed, its price is built from a stand-in's daily returns: the S&amp;P 500 index for SPY (before Jan 1993, price only, no dividends), the Dow for DIA (before 1998), the Nasdaq Composite for QQQ (before 1999; the Nasdaq-100 index isn't available on the current FMP plan), the Russell 2000 for IWM (before 2000), and the equal-weighted average of today's holdings for SOXX (before 2001) and RSP (before 2003). Those last two stand-ins include only companies that survived to today, so they overstate past returns. Going back further makes the survivor issue below larger: in the 1990s, breadth covers fewer stocks (for example only a handful of today's SOXX names), and it leaves out every company that failed or left the index since. RSP vs SPY, IWM vs SPY and both VIX signals are market-wide and the same on every tab.</p>
+<p class="mh-sub">Zweig's and Whaley's thresholds were set on the whole NYSE, roughly 3,000 stocks. With 30 to 135 stocks here, the readings swing harder and reach the thrust and capitulation levels more often, so treat them as a guide rather than an official signal. Left out: VIX term structure, because 3-month VIX data is not available on the current FMP plan; NYSE-wide advance/decline and the Bullish Percent Index, which need exchange-wide and point-and-figure data. The share of holdings with a rising 50-day average stands in for the Bullish Percent Index.</p>
+<p class="mh-sub"><b>Valuation panel.</b> Built from each holding's quarterly earnings and revenue (counted from the day they were filed) and its price before dividend adjustment. CAPE is total market value ÷ 10-year average inflation-adjusted earnings, shown for SPY, DIA and RSP; price-to-sales is shown for QQQ and SOXX, whose profits swing too much for earnings-based measures. The tooltip also shows trailing P/E and the earnings yield minus the 10-year Treasury yield (how much extra stocks earn over bonds; below zero is historically rich). Each comes with σ against its own history. RSP uses the equal-weighted average across stocks. Holdings that report in foreign currencies (TSMC, ASML, UMC, ASE, Coca-Cola Europacific) and about 50 recently listed or unavailable companies are left out. Like breadth, the 1990s figures use today's survivors, so early readings are less reliable. Valuation speaks to returns over the next 5–10 years, not the next few months.</p>
+<p class="mh-sub"><b>Macro panel.</b> The fed funds rate is the monthly average effective rate (the overnight rate the Fed steers), so a mid-month cut appears as a step at the start of that month. Gold is the daily COMEX gold futures settle, which tracks spot gold closely. CPI and PPI are shown as % change from a year earlier. PPI is final demand (today's headline PPI, from FRED) from Nov 2010 and finished goods before that, when final demand didn't exist. Unemployment and the monthly change in nonfarm jobs come from the jobs report. These monthly figures step in from about when they were released (the 15th of the next month for CPI and PPI, the first Friday of the next month for jobs), so the chart never shows a number before the market could see it; the tooltip names the month each figure describes. They are today's revised figures, not what was first reported. October 2025 was never published because of the government shutdown, so October 2026's CPI change is measured against the average of September and November 2025. All of it is the same on every tab.</p>
+<p class="mh-sub"><b>Positioning panel.</b> Three public gauges of how much risk investors are carrying, standing in for the hedge-fund leverage data that prime brokers share only with clients. Margin debt is the money investors have borrowed against stocks at US brokerages (FINRA), shown as % change from a year earlier; it starts in 1997 and appears from about the 20th of the next month, when FINRA publishes. Hedge funds' net S&amp;P futures is the CFTC's "leveraged funds" group in E-mini S&amp;P 500 futures, long minus short as % of all open contracts; it starts in mid-2006, is measured each Tuesday and appears from that Friday's release. It is often negative because many hedge funds short futures to hedge stocks they own, so watch its swings rather than its sign.</p>
+<p class="mh-sub"><b>Sentiment panel.</b> The put/call ratio is put option volume ÷ call option volume, averaged over 5 days: high readings mean traders are paying up for protection (fear, often near lows), low readings mean they are chasing upside (greed). Nov 2006 to Oct 2019 is Cboe's equity-option ratio from its free archive; the last 12 months are the put/call reading behind CNN's Fear &amp; Greed index; there is no free daily source for the years in between, so the line has a gap. The two segments may not be built the same way (CNN's runs higher, around 0.75 against about 0.64 for Cboe's), so compare each segment with itself rather than across the gap. The NAAIM Exposure Index is a weekly survey of active managers' stock exposure (0 = none, 100 = fully invested, up to 200 = leveraged); the free public table only goes back to Feb 2024 and runs about three months behind, and the full history needs a NAAIM subscription. The margin debt history is FINRA's own file as republished by thetrading.tools, with the latest year checked against finra.org.</p>
+</details>
+</div>
+
+<script>
+window.mhView = 'SPY';
+window.mhLabel = (s) => s < 20 ? 'Strongly bearish' : s < 40 ? 'Bearish' : s < 60 ? 'Neutral' : s < 80 ? 'Bullish' : 'Strongly bullish';
+window.mhTone = (s) => s < 40 ? 'mh-dn' : s < 60 ? 'mh-mid' : 'mh-up';
+window.mhSigned = (x) => (x > 0 ? '+' : '') + x;
+window.mhEl = (tag, cls, text, attrs) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+dash.calc('section_scores', {
+  inputs: ['scores'],
+  title: 'Section and overall scores',
+  description: 'Average of the signal scores in each section, now, a week ago and a month ago, rounded; Overall is the average of Trend, Breadth and Momentum. Thrust is the average of the four thrust signals (Whaley advance, up-volume and price thrusts and the Zweig breadth thrust), which also count in Momentum, and is not part of Overall. The changes are now minus then.',
+  fn: (scores) => {
+    const out = [];
+    const views = [...new Set(scores.map((r) => r.view))];
+    for (const v of views) {
+      const secs = {};
+      for (const s of ['Trend', 'Breadth', 'Momentum']) {
+        const rs = scores.filter((r) => r.view === v && r.section === s);
+        const m = (k) => rs.reduce((a, r) => a + Number(r[k]), 0) / rs.length;
+        secs[s] = { now: m('score'), w1: m('score_1w_ago'), m1: m('score_1m_ago') };
+      }
+      const o = (k) => (secs.Trend[k] + secs.Breadth[k] + secs.Momentum[k]) / 3;
+      secs.Overall = { now: o('now'), w1: o('w1'), m1: o('m1') };
+      const th = scores.filter((r) => r.view === v && ['M_wadt', 'M_upv', 'M_wspt', 'M_zbt'].includes(r.id));
+      if (th.length) { const t = (k) => th.reduce((a, r) => a + Number(r[k]), 0) / th.length; secs.Thrust = { now: t('score'), w1: t('score_1w_ago'), m1: t('score_1m_ago') }; }
+      for (const s of ['Overall', 'Trend', 'Breadth', 'Momentum', 'Thrust'].filter((s) => secs[s])) {
+        const x = secs[s];
+        const score = Math.round(x.now);
+        out.push({ view: v, section: s, score, score_1w_ago: Math.round(x.w1), score_1m_ago: Math.round(x.m1), change_1w: score - Math.round(x.w1), change_1m: score - Math.round(x.m1) });
+      }
+    }
+    return out;
+  }
+});
+</script>
+
+<script>
+document.querySelectorAll('.mh-tab').forEach((b) => b.addEventListener('click', () => {
+  window.mhView = b.dataset.view;
+  document.querySelectorAll('.mh-tab').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+  ['take', 'cards', 'quads', 'hist', 's-Trend', 's-Breadth', 's-Momentum', 'list-Trend', 'list-Breadth', 'list-Momentum'].forEach((n) => dash.draw(n));
+}));
+</script>
+
+<script>
+window.mhState = (el, st, what) => {
+  if (st === 'loading') { el.classList.add('dash-skeleton'); el.replaceChildren(); return false; }
+  el.classList.remove('dash-skeleton');
+  if (st === 'error') { el.replaceChildren(mhEl('span', 'mh-err', 'Could not load ' + what + '.')); return false; }
+  if (st !== 'ok') { el.textContent = '—'; return false; }
+  return true;
+};
+dash.draw('asof', (el) => {
+  const h = dash.data('history');
+  if (h.status !== 'ok' || !h.data.length) { el.textContent = '—'; return; }
+  const last = h.data.map((r) => r.date).sort().pop();
+  el.textContent = d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(last));
+});
+
+dash.draw('take', (el) => {
+  const c = dash.data('section_scores');
+  if (!mhState(el, c.status, 'the scores')) return;
+  const v = window.mhView;
+  const g = (s) => c.data.find((r) => r.view === v && r.section === s);
+  const o = g('Overall');
+  if (!o) { el.textContent = '—'; return; }
+  const mark = (s, f, txt) => mhEl('b', null, txt, { 'data-source': 'section_scores', 'data-field': f, 'data-where': 'view=' + v + '&section=' + s });
+  const secs = ['Trend', 'Breadth', 'Momentum'].map(g).sort((a, b) => b.score - a.score);
+  el.replaceChildren(
+    v + ' scores ', mark('Overall', 'score', String(o.score)), ' out of 100, ' + mhLabel(o.score).toLowerCase() + '. ',
+    secs[0].section + ' is the strongest part at ', mark(secs[0].section, 'score', String(secs[0].score)), ' and ' + secs[2].section.toLowerCase() + ' the weakest at ', mark(secs[2].section, 'score', String(secs[2].score)), '. ',
+    'The overall score has ' + (o.change_1w >= 0 ? 'risen' : 'fallen') + ' over the past week (', mark('Overall', 'change_1w', mhSigned(o.change_1w)), ') and ' + (o.change_1m >= 0 ? 'risen' : 'fallen') + ' over the past month (', mark('Overall', 'change_1m', mhSigned(o.change_1m)), ').'
+  );
+});
+
+dash.draw('cards', (el) => {
+  const c = dash.data('section_scores');
+  if (!mhState(el, c.status, 'the scores')) return;
+  const v = window.mhView;
+  const hd = dash.data('history');
+  let zr = null, hrs = [], ti = -1;
+  if (hd.status === 'ok') {
+    hrs = hd.data.filter((x) => x.view === v).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const want = window.mhAnimDate || window.mhHoverDate || window.mhViewEnd;
+    ti = hrs.length - 1;
+    if (want) { const j = hrs.findIndex((x) => x.date === want); if (j >= 0) ti = j; }
+    if (ti >= 0) zr = hrs[ti];
+  }
+  const isLatest = ti === hrs.length - 1;
+  const asOfTxt = zr && !isLatest ? ' · ' + d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(zr.date)) : '';
+  const fromHist = (s) => {
+    if (!zr || zr[s] == null) return null;
+    const sc = Math.round(+zr[s]);
+    const at = (k) => { const q = hrs[Math.max(0, ti - k)]; return q && q[s] != null ? Math.round(+q[s]) : sc; };
+    return { score: sc, change_1w: sc - at(5), change_1m: sc - at(21) };
+  };
+  const quad = (s, r) => mhQuad(s, r, zr, hd, v);
+  el.replaceChildren(...['Overall', 'Breadth', 'Trend', 'Momentum'].map((s) => {
+    const r = (isLatest ? c.data.find((x) => x.view === v && x.section === s) : null) || fromHist(s);
+    const card = mhEl('div', 'mh-card');
+    if (!r) { card.append(mhEl('div', 'k', s), mhEl('div', 'n', '—')); return card; }
+    const w = 'view=' + v + '&section=' + s;
+    const ch = mhEl('div', 'ch');
+    const d1 = mhEl('span', r.change_1w >= 0 ? 'mh-up' : 'mh-dn', mhSigned(r.change_1w), { 'data-source': 'section_scores', 'data-field': 'change_1w', 'data-where': w });
+    const d2 = mhEl('span', r.change_1m >= 0 ? 'mh-up' : 'mh-dn', mhSigned(r.change_1m), { 'data-source': 'section_scores', 'data-field': 'change_1m', 'data-where': w });
+    ch.append('1 week ', d1, ' · 1 month ', d2);
+    card.append(mhEl('div', 'k', s + asOfTxt), mhEl('div', 'n' + (r.score > 50 ? ' mh-up' : r.score < 50 ? ' mh-dn' : ''), String(r.score), { 'data-source': 'section_scores', 'data-field': 'score', 'data-where': w }), mhEl('div', 'lab ' + mhTone(r.score), mhLabel(r.score)), ch);
+    const zv = zr ? zr['z' + s] : null;
+    if (zv != null) {
+      const zl = mhEl('div', 'ch');
+      const zt = Number(zv) <= -1 ? 'mh-dn' : Number(zv) >= 1 ? 'mh-up' : null;
+      const zr1 = Math.round(Number(zv) * 10) / 10;
+      const zn0 = mhEl('div', 'n ' + (zr1 > 0 ? 'mh-up' : zr1 < 0 ? 'mh-dn' : ''), null); zn0.style.marginTop = '8px';
+      zn0.append(mhEl('span', null, mhSigned(Number(zv).toFixed(1)), { 'data-source': 'history', 'data-field': 'z' + s, 'data-where': 'view=' + v + '&date=' + zr.date }), mhEl('span', null, 'σ'));
+      zl.append('vs 1-yr avg');
+      card.append(zn0, zl);
+      const zn = Number(zv);
+      const st = zn >= 2 ? 'Overbought' : zn >= 1 ? 'Stretched high' : zn <= -2 ? 'Oversold' : zn <= -1 ? 'Stretched low' : 'Normal';
+      const b = mhEl('div', 'lab', st); b.style.marginTop = '4px'; b.style.color = zn >= 1 ? '#ff8c00' : zn <= -1 ? '#4096ff' : 'var(--color-fg-muted)'; card.append(b);
+    }
+    const colw = mhEl('div'); colw.style.cssText = 'display:flex;flex-direction:column;gap:var(--cds-gap-sm)';
+    colw.append(card);
+    return colw;
+  }));
+});
+function mhQuad(s, o, zr, hd, v) {
+  if (!(o && zr && zr['z' + s] != null)) return null;
+  {
+    const qc = mhEl('div', 'mh-card');
+    qc.append(mhEl('div', 'k', s + ': where we are'));
+    const W = 160, H = 132, m = { l: 20, r: 4, t: 4, b: 18 };
+    const xq = d3.scaleLinear().domain([-3, 3]).range([m.l, W - m.r]).clamp(true);
+    const yq = d3.scaleLinear().domain([0, 100]).range([H - m.b, m.t]).clamp(true);
+    const zx = Number(zr['z' + s]), sy = Number(o.score);
+    const svg = d3.select(qc).append('svg').attr('viewBox', '0 0 ' + W + ' ' + H).attr('width', '100%').style('display', 'block').style('margin-top', '6px')
+      .attr('role', 'img').attr('aria-label', v + ' ' + s + ' score ' + sy + ' against ' + s + ' σ ' + zx.toFixed(1));
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'none').style('stroke', 'var(--color-border-line)');
+    svg.append('line').attr('x1', xq(0)).attr('x2', xq(0)).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3');
+    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yq(50)).attr('y2', yq(50)).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3');
+    const axs = (sel) => sel.style('font-size', '7px').style('fill', 'var(--color-fg-muted)').style('font-family', 'var(--font-anthropic-sans)').style('font-variant-numeric', 'tabular-nums');
+    axs(svg.append('g').selectAll('text').data([0, 50, 100]).join('text').attr('x', m.l - 3).attr('y', (d) => yq(d) + (d === 100 ? 6 : d === 0 ? -1 : 2.5)).attr('text-anchor', 'end').text((d) => d));
+    axs(svg.append('g').selectAll('text').data([-3, -2, -1, 0, 1, 2, 3]).join('text').attr('x', (d) => xq(d)).attr('y', H - m.b + 8).attr('text-anchor', (d) => d === -3 ? 'start' : d === 3 ? 'end' : 'middle').text((d) => (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d)));
+    axs(svg.append('text').attr('x', (m.l + W - m.r) / 2).attr('y', H - 1).attr('text-anchor', 'middle').text('σ vs 1-yr avg'));
+    axs(svg.append('text').attr('transform', 'translate(6,' + ((m.t + H - m.b) / 2) + ') rotate(-90)').attr('text-anchor', 'middle').text('Score'));
+    svg.append('g').selectAll('line').data([-3, -2, -1, 1, 2, 3]).join('line').attr('x1', xq).attr('x2', xq).attr('y1', H - m.b).attr('y2', H - m.b - 2.5).style('stroke', 'var(--cds-chart-axis)');
+    const LH = 8;
+    const QB = window.mhQB = { buy: ['Buy', '#2fae5f', '#c9efd6'], hold: ['Hold', '#e0a400', '#f6e3a6'], watch: ['Watch', '#3b82f6', '#cfe0ff'], sell: ['Sell', '#e5484d', '#f9c9ca'] };
+    const qOf = (z, sc) => sc >= 50 ? (z < 0 ? QB.buy : QB.hold) : (z < 0 ? QB.watch : QB.sell);
+    const ql = [
+      [m.l + 3, m.t + 9, 'start', QB.buy, ['A dip in an', 'uptrend, often a', 'buying chance']],
+      [W - m.r - 3, m.t + 9, 'end', QB.hold, ['Strong, but', 'stretched; it can', 'stay that way']],
+      [m.l + 3, H - m.b - 4 - 3 * LH, 'start', QB.watch, ['A selling climax,', 'but there can be', 'more downside']],
+      [W - m.r - 3, H - m.b - 4 - 3 * LH, 'end', QB.sell, ['A bear-market', 'rally, often a', 'selling chance']]
+    ];
+    const qt = svg.append('g').style('pointer-events', 'none').selectAll('text').data(ql).join('text').attr('x', (d) => d[0]).attr('y', (d) => d[1]).attr('text-anchor', (d) => d[2]).style('font-size', '7px').style('font-family', 'var(--font-anthropic-sans)');
+    qt.selectAll('tspan').data((d) => [[d[0], d[3][0].toUpperCase(), d[3][1], true]].concat(d[4].map((t) => [d[0], t, d[3][1], false]))).join('tspan').attr('x', (p) => p[0]).attr('dy', (p, i) => (i ? LH : 0)).text((p) => p[1])
+      .style('fill', (p) => p[2]).style('font-weight', (p) => (p[3] ? 700 : 400)).style('opacity', (p) => (p[3] ? 1 : 0.75));
+    const all = hd.status === 'ok' ? hd.data.filter((x) => x.view === v && x['z' + s] != null && x.date <= zr.date && (!window.mhAnimMinDate || x.date >= window.mhAnimMinDate)).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-20) : [];
+    if (all.length > 1) {
+      const px = (r) => xq(+r['z' + s]), py = (r) => yq(+r[s]);
+      const trailC = d3.interpolateRgb('#a9b4c2', '#1e7bff');
+      const endC = zx >= 0 ? ['#c9efd6', '#2fae5f'] : ['#f9c9ca', '#e5484d'];
+      const dotC = (i, n) => { const half = Math.ceil(n / 2); return i < half ? d3.interpolateRgb('#cfe3ff', '#1e7bff')(half > 1 ? i / (half - 1) : 1) : d3.interpolateRgb(endC[0], endC[1])(n - half > 1 ? (i - half) / (n - half - 1) : 1); };
+      const segs = all.slice(1).map((r, i) => [all[i], r, (i + 1) / (all.length - 1)]);
+      svg.append('g').selectAll('line').data(segs).join('line').attr('x1', (p) => px(p[0])).attr('y1', (p) => py(p[0])).attr('x2', (p) => px(p[1])).attr('y2', (p) => py(p[1]))
+        .style('stroke', (p) => trailC(p[2])).attr('stroke-width', 2).attr('stroke-linecap', 'round').style('display', 'none');
+      svg.append('g').selectAll('circle').data(all.slice(0, -1)).join('circle').attr('cx', px).attr('cy', py).attr('r', 2.6).style('fill', (r, i) => { const q = qOf(+r['z' + s], +r[s]); return d3.interpolateRgb(q[2], q[1])(0.15 + 0.85 * i / Math.max(1, all.length - 2)); });
+      svg.append('circle').attr('cx', px(all[0])).attr('cy', py(all[0])).attr('r', 4).style('fill', 'var(--color-panel)').style('stroke', qOf(+all[0]['z' + s], +all[0][s])[2]).attr('stroke-width', 1.75);
+      const sx = px(all[0]), sy0 = py(all[0]);
+      svg.append('text').attr('x', sx + (sx > 110 ? -6 : 6)).attr('y', sy0 + (sy0 < 20 ? 12 : -6)).attr('text-anchor', sx > 110 ? 'end' : 'start').text('start').style('font-size', '8.5px').style('fill', '#a9b4c2').style('font-family', 'var(--font-anthropic-sans)');
+      qc.style.position = 'relative';
+      const qtip = mhEl('div', 'mh-tip'); qc.append(qtip);
+      const svgNode = svg.node();
+      const showTip = (ev, r) => {
+        qtip.replaceChildren(mhEl('div', 'd', d3.utcFormat('%a %b %-d, %Y')(d3.utcParse('%Y-%m-%d')(r.date))), mhEl('div', null, s + ' ' + Math.round(+r[s]) + ' · ' + mhSigned((+r['z' + s]).toFixed(1)) + 'σ'));
+        qtip.style.display = 'block';
+        const cb = qc.getBoundingClientRect(), sb = svgNode.getBoundingClientRect(), k = sb.width / W;
+        let lx = sb.left - cb.left + px(r) * k + 8, ty = sb.top - cb.top + py(r) * k - qtip.offsetHeight - 6;
+        if (lx + qtip.offsetWidth > cb.width) lx = sb.left - cb.left + px(r) * k - qtip.offsetWidth - 8;
+        if (ty < 0) ty = sb.top - cb.top + py(r) * k + 8;
+        qtip.style.left = lx + 'px'; qtip.style.top = ty + 'px';
+      };
+      svg.append('g').selectAll('circle').data(all).join('circle').attr('cx', px).attr('cy', py).attr('r', 6).style('fill', 'transparent').style('cursor', 'default')
+        .on('pointerenter', showTip).on('pointerdown', showTip).on('pointerleave', () => { qtip.style.display = 'none'; });
+    }
+    svg.append('circle').attr('cx', xq(zx)).attr('cy', yq(sy)).attr('r', 5).style('fill', qOf(zx, sy)[1]).style('stroke', 'var(--color-bg)').attr('stroke-width', 1.5).style('pointer-events', 'none');
+    const cap = mhEl('div', 'ch'); const cbq = mhEl('b', null, qOf(zx, sy)[0]); cbq.style.color = qOf(zx, sy)[1]; cap.append(cbq, ' · score ' + sy + ' · ' + mhSigned(zx.toFixed(1)) + 'σ');
+    qc.append(cap);
+    return qc;
+  }
+}
+window.mhQuad = mhQuad;
+
+['Trend', 'Breadth', 'Momentum'].forEach((sec) => {
+  dash.draw('s-' + sec, (el) => {
+    const c = dash.data('section_scores');
+    if (c.status !== 'ok') { el.textContent = '—'; return; }
+    let r = c.data.find((x) => x.view === window.mhView && x.section === sec);
+    const tg = window.mhAnimDate || window.mhHoverDate || window.mhViewEnd;
+    if (tg) { const hh = dash.data('history'); const hr = hh.status === 'ok' ? hh.data.find((x) => x.view === window.mhView && x.date === tg) : null; if (hr && hr[sec] != null) r = { score: Math.round(+hr[sec]) }; }
+    if (!r) { el.textContent = '—'; return; }
+    el.replaceChildren(mhEl('span', null, String(r.score), { 'data-source': 'section_scores', 'data-field': 'score', 'data-where': 'view=' + window.mhView + '&section=' + sec }), mhEl('small', mhTone(r.score), mhLabel(r.score)));
+  });
+  dash.draw('list-' + sec, (el) => {
+    const d = dash.data('scores');
+    if (!mhState(el, d.status, 'the signals')) return;
+    const v = window.mhView;
+    const rows = d.data.filter((r) => r.view === v && (r.section === sec || (sec === 'Thrust' && ['M_wadt', 'M_upv', 'M_wspt', 'M_zbt'].includes(r.id))));
+    dash.data('signals'); dash.data('history');
+    const tgt = window.mhAnimDate || window.mhHoverDate || window.mhViewEnd;
+    let sig = null, si = -1;
+    if (tgt) {
+      const sd = dash.data('signals'), hd = dash.data('history');
+      if (sd.status === 'ok' && hd.status === 'ok') {
+        if (!window.mhSigDates || window.mhSigDates.src !== hd.data) { window.mhSigDates = hd.data.filter((x) => x.view === 'SPY').map((x) => x.date).sort(); window.mhSigDates.src = hd.data; }
+        si = window.mhSigDates.indexOf(tgt);
+        if (si >= 0) {
+          window.mhSigCache = window.mhSigCache && window.mhSigCache.src === sd.data ? window.mhSigCache : { src: sd.data, by: {} };
+          const C = window.mhSigCache.by;
+          if (!C[v]) {
+            const arr = (a) => {
+              if (Array.isArray(a)) return a;
+              if (a == null) return [];
+              const t = String(a).trim();
+              try { const p = JSON.parse(t.startsWith('[') ? t : '[' + t + ']'); if (Array.isArray(p)) return p; } catch (e) {}
+              return t.replace(/^\[|\]$/g, '').split(',').map((x) => { const y = x.trim(); return y === '' || y === 'null' ? null : +y; });
+            };
+            C[v] = sd.data.filter((x) => x.view === v).map((x) => ({ id: x.id, fmt: x.fmt, s: arr(x.s), v: arr(x.v), h: arr(x.h), l: arr(x.l) }));
+          }
+          sig = C[v];
+        }
+      }
+    }
+    const fmtSig = (q, i) => {
+      if (q.id === 'B_hl') return q.h[i] == null ? '—' : q.h[i] + ' highs / ' + q.l[i] + ' lows';
+      const x = q.v[i]; if (x == null) return '—';
+      const m = /\{:(\+?)\.(\d)f\}(%?)/.exec(q.fmt) || [null, '', '0', ''];
+      const t = Math.abs(x).toFixed(+m[2]);
+      return (x < 0 ? '−' : m[1] && x > 0 ? '+' : '') + t + m[3];
+    };
+    let dl = null;
+    if (sig) {
+      dl = mhEl('div', 'mh-rule', 'Signals as of ' + d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(tgt)) + ' (1w and 1m ago are counted back from that date)');
+      dl.style.cssText = 'font-weight:600;color:var(--color-fg);padding-top:6px';
+    }
+    el.style.minHeight = window.mhAnimK && el.offsetHeight ? el.offsetHeight + 'px' : '';
+    el.replaceChildren(...(dl ? [dl] : []), ...rows.map((r0) => {
+      let r = r0;
+      if (sig) { const q = sig.find((x) => x.id === r0.id); if (q && q.s[si] != null) { const b = (k) => { const y = q.s[Math.max(0, si - k)]; return y == null ? q.s[si] : y; }; r = Object.assign({}, r0, { score: q.s[si], score_1w_ago: b(5), score_1m_ago: b(21), value: fmtSig(q, si) }); } }
+      const w = 'view=' + v + '&id=' + r.id;
+      const m = (f, txt, tag) => mhEl(tag || 'span', null, txt, { 'data-source': 'scores', 'data-field': f, 'data-where': w });
+      const left = mhEl('div');
+      const val = mhEl('div', 'mh-val'); val.append('Reading: ', m('value', String(r.value)));
+      left.append(mhEl('div', 'mh-l', r.indicator), mhEl('div', 'mh-rule', r.scale), val);
+      const right = mhEl('div');
+      const bar = mhEl('div', 'mh-bar', null, { role: 'img', 'aria-label': r.indicator + ' score ' + r.score + ' of 100, ' + r.score_1m_ago + ' a month ago' });
+      const gh = mhEl('span', 'mh-ghost'); gh.style.left = Math.max(0, Math.min(100, Number(r.score_1m_ago))) + '%';
+      const dot = mhEl('span', 'mh-dot'); dot.style.left = Math.max(0, Math.min(100, Number(r.score))) + '%';
+      bar.append(gh, dot);
+      const sc = mhEl('div', 'mh-sc');
+      const now = mhEl('span'); now.append(m('score', String(r.score), 'b'), ' ', mhEl('span', mhTone(Number(r.score)), mhLabel(Number(r.score))));
+      const then = mhEl('span'); then.append('1w ago ', m('score_1w_ago', String(r.score_1w_ago)), ' · 1m ago ', m('score_1m_ago', String(r.score_1m_ago)));
+      sc.append(now, then);
+      right.append(bar, sc);
+      const row = mhEl('div', 'mh-row'); row.append(left, right);
+      return row;
+    }));
+  });
+});
+</script>
+
+<script>
+window.mhRange = 63;
+document.querySelectorAll('.mh-rng').forEach((b) => b.addEventListener('click', () => {
+  window.mhRange = Number(b.dataset.range);
+  document.querySelectorAll('.mh-rng').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+  dash.draw('hist');
+}));
+
+dash.draw('hist', (el) => {
+  const h = dash.data('history');
+  if (!mhState(el, h.status, 'the price and score history')) return;
+  const v = window.mhView;
+  const parse = d3.utcParse('%Y-%m-%d');
+  const all = h.data.filter((r) => r.view === v).map((r) => ({ d: parse(r.date), price: +r.price, ff: r.ff == null ? null : +r.ff, gold: r.gold == null ? null : +r.gold, cpiY: r.cpiY == null ? null : +r.cpiY, ppiY: r.ppiY == null ? null : +r.ppiY, unr: r.unr == null ? null : +r.unr, jobs: r.jobs == null ? null : +r.jobs, cpiM: r.cpiYM, jobsM: r.jobsM, mdY: r.mdY == null ? null : +r.mdY, mdB: r.mdB, mdM: r.mdM, lev: r.lev == null ? null : +r.lev, levD: r.levD, naaim: r.naaim == null ? null : +r.naaim, pcr: r.pcr == null ? null : +r.pcr, pcrS: r.pcrS, val: { pe: r.pe, cape: r.cape, ps: r.ps, gap: r.eyGap, zpe: r.z_pe, zcape: r.z_cape, zps: r.z_ps, zgap: r.z_eyGap, pcape: r.p_cape, pps: r.p_ps, ppe: r.p_pe, pgap: r.p_eyGap }, fund: { Hold: r.fundHold == null ? null : +r.fundHold, Sig: r.fundSig1Y == null ? null : +r.fundSig1Y, H3: r.fund3M == null ? null : +r.fund3M, H12: r.fund12M == null ? null : +r.fund12M }, zw: r.zweig == null ? null : +r.zweig, wa: r.wadt == null ? null : +r.wadt, Overall: +r.Overall, Trend: +r.Trend, Breadth: +r.Breadth, Momentum: +r.Momentum, Thrust: +r.Thrust, z: { Overall: r.zOverall, Trend: r.zTrend, Breadth: r.zBreadth, Momentum: r.zMomentum, Thrust: r.zThrust } })).sort((a, b) => a.d - b.d);
+  const n = Math.min(window.mhRange || 63, all.length);
+  const maxOff = Math.max(0, all.length - n);
+  window.mhOff = Math.max(0, Math.min(window.mhOff || 0, maxOff));
+  const rows = all.slice(all.length - n - window.mhOff, all.length - window.mhOff);
+  if (!rows.length) { el.textContent = '—'; return; }
+  const keys = ['Overall', 'Trend', 'Breadth', 'Momentum'];
+  const col = { Overall: dash.colors[0], Trend: dash.colors[1], Breadth: dash.colors[2], Momentum: dash.colors[3] };
+  el.replaceChildren();
+  const ve = window.mhOff > 0 ? d3.utcFormat('%Y-%m-%d')(rows[rows.length - 1].d) : null;
+  const redrawAsOf = () => ['cards', 'quads', 's-Trend', 's-Breadth', 's-Momentum', 'list-Trend', 'list-Breadth', 'list-Momentum'].forEach((n) => dash.draw(n));
+  if (ve !== (window.mhViewEnd || null)) { window.mhViewEnd = ve; setTimeout(redrawAsOf, 0); }
+  const setHover = (ds) => { if (ds !== (window.mhHoverDate || null)) { window.mhHoverDate = ds; redrawAsOf(); } };
+  const lg = mhEl('div', 'mh-legend');
+  const ps = mhEl('span'); const pi = mhEl('i'); pi.style.cssText = 'width:96px;height:6px;background-image:linear-gradient(90deg,#fde3e0 0 12.5%,#f7a29b 12.5% 25%,#ec4a4a 25% 37.5%,#a52a2a 37.5% 50%,#2a8048 50% 62.5%,#3cc26a 62.5% 75%,#9be8b2 75% 87.5%,#e2fbe8 87.5%)'; ps.append(pi, v + ' price, colored by Overall σ band: below −3 · −3 to −2 · −2 to −1 · −1 to 0 (reds) | 0 to 1 · 1 to 2 · 2 to 3 · above 3 (greens)'); lg.append(ps);
+  [['Stay invested', 'var(--color-fg-muted)', ''], ['Score vs 1-yr σ signals', '#e0a400', 'dashed']].forEach((k) => { const s = mhEl('span'); const i = mhEl('i'); i.style.cssText = 'width:16px;height:0;border-top:2px ' + (k[2] || 'solid') + ' ' + k[1] + ';background:none'; s.append(i, '$1M fund: ' + k[0]); lg.append(s); });
+  keys.forEach((k) => { const s = mhEl('span'); const i = mhEl('i'); i.style.background = col[k]; if (k === 'Overall') i.style.height = '4px'; s.append(i, k + ' score'); lg.append(s); });
+  el.append(lg);
+  const fd = d3.utcFormat('%b %-d, %Y');
+  const nav = mhEl('div', 'mh-legend');
+  nav.append(mhEl('span', null, fd(rows[0].d) + ' – ' + fd(rows[rows.length - 1].d)));
+  if (maxOff > 0) nav.append(mhEl('span', null, window.mhOff > 0 ? 'Drag to scroll · double-click to jump to the latest' : 'Drag the chart right to see earlier dates'));
+  el.append(nav);
+  window.mhPanHidden = window.mhPanHidden || {};
+  const PANELS = [['P', 'Price', 150], ['V', 'Valuation', 110], ['M', 'Fed funds & gold', 110], ['C', 'CPI & PPI', 100], ['U', 'Jobs', 100], ['L', 'Margin debt', 110], ['N', 'Sentiment', 110], ['S', 'Scores', 180], ['Z', 'σ', 150]];
+  {
+    const pb = mhEl('div', 'mh-rngs'); pb.style.cssText = 'flex-wrap:wrap;margin:2px 0 8px';
+    pb.setAttribute('role', 'group'); pb.setAttribute('aria-label', 'Show or hide chart panels');
+    PANELS.forEach((p) => {
+      const on = !window.mhPanHidden[p[0]];
+      const b = mhEl('button', 'mh-rng' + (on ? ' on' : ''), (on ? '✓ ' : '') + p[1], { type: 'button', 'aria-pressed': on ? 'true' : 'false' });
+      b.addEventListener('click', () => {
+        if (on && PANELS.filter((q) => !window.mhPanHidden[q[0]]).length <= 1) return;
+        window.mhPanHidden[p[0]] = on; dash.draw('hist');
+      });
+      pb.append(b);
+    });
+    el.append(pb);
+  }
+  const W = Math.max(280, el.clientWidth);
+  const pmin = d3.min(rows, (r) => r.price), pmax = d3.max(rows, (r) => r.price), pad = (pmax - pmin) * 0.08 || 1;
+  const fmtP = pmax >= 100 ? d3.format(',.0f') : d3.format(',.2f');
+  const yP = d3.scaleLinear().domain([pmin - pad, pmax + pad]).nice(4);
+  const lw = Math.max(30, d3.max(yP.ticks(4), (t) => fmtP(t).length) * 7 + 8);
+  const m = { l: lw, r: 46 };
+  const LY = {};
+  { let t = 18, k = 0; PANELS.forEach((p) => { if (window.mhPanHidden[p[0]]) { LY[p[0]] = { t: 20000 + 400 * k++, h: p[2], off: true }; return; } if (p[0] === 'Z' && t > 18) t += 4; LY[p[0]] = { t, h: p[2] }; t += p[2] + 30; }); }
+  const P = LY.P, V = LY.V, M = LY.M, C = LY.C, U = LY.U, L = LY.L, N = LY.N, S = LY.S, Z = LY.Z;
+  const visP = PANELS.map((p) => LY[p[0]]).filter((q) => !q.off);
+  const T0 = visP[0].t, B = visP[visP.length - 1].t + visP[visP.length - 1].h, H = B + 26;
+  el.style.minHeight = (H + 110) + 'px';
+  yP.range([P.t + P.h, P.t]);
+  const yS = d3.scaleLinear().domain([0, 100]).range([S.t + S.h, S.t]);
+  const xi = d3.scaleLinear().domain([0, Math.max(1, rows.length - 1)]).range([m.l, W - m.r]);
+  const pos = new Map(rows.map((r, i) => [+r.d, i]));
+  const x = (d) => xi(pos.get(+d));
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', v + ' price on top and its overall, trend, breadth and momentum scores below, over the last ' + rows.length + ' trading days');
+  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P.t - 6).text(v + ' price ($, dividend-adjusted)');
+  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', S.t - 6).text('Scores (0 bearish, 100 bullish)');
+  svg.append('g').selectAll('line').data(yP.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yP).attr('y2', yP).style('stroke', 'var(--cds-chart-grid)');
+  svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yP).ticks(4).tickFormat(fmtP).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+  const gSteps = ['#2a8048', '#3cc26a', '#9be8b2', '#e2fbe8'], rSteps = ['#a52a2a', '#ec4a4a', '#f7a29b', '#fde3e0'];
+  const zColor = (z) => { if (z == null || isNaN(+z)) return 'var(--color-fg)'; const a = Math.abs(+z); const i = a < 1 ? 0 : a < 2 ? 1 : a < 3 ? 2 : 3; return +z >= 0 ? gSteps[i] : rSteps[i]; };
+  window.mhZColor = zColor;
+  svg.append('g').selectAll('line').data(rows.slice(1).map((r, i) => [rows[i], r])).join('line').attr('x1', (p) => x(p[0].d)).attr('y1', (p) => yP(p[0].price)).attr('x2', (p) => x(p[1].d)).attr('y2', (p) => yP(p[1].price)).style('stroke', (p) => zColor(p[1].z.Overall)).attr('stroke-width', 2.25).attr('stroke-linecap', 'round');
+  const FK = [['Hold', 'Stay invested', 'var(--color-fg-muted)', null], ['Sig', 'Score vs 1-yr σ signals', '#e0a400', '5 3']];
+  const fvals = rows.flatMap((r) => FK.map((k) => r.fund[k[0]]).filter((x) => x != null));
+  if (fvals.length) {
+    const yF = d3.scaleLinear().domain([d3.min(fvals) * 0.97, d3.max(fvals) * 1.03]).nice(4).range([P.t + P.h, P.t]);
+    const fm = (v) => '$' + (v >= 1e6 ? d3.format('.2~f')(v / 1e6) + 'M' : d3.format(',.0f')(v / 1e3) + 'K');
+    svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yF).ticks(4).tickFormat(fm).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
+    FK.forEach((k) => svg.append('path').datum(rows).attr('fill', 'none').style('stroke', k[2]).attr('stroke-width', 1.5).style('stroke-dasharray', k[3]).attr('d', d3.line().defined((r) => r.fund[k[0]] != null).x((r) => x(r.d)).y((r) => yF(r.fund[k[0]]))));
+    svg.append('text').attr('class', 'mh-plabel').attr('x', W - m.r).attr('y', P.t - 6).attr('text-anchor', 'end').text('$1M fund from ' + ({ SPY: 'Jan 29, 1993', DIA: 'Jan 20, 1998', QQQ: 'Mar 10, 1999', SOXX: 'Jul 13, 2001', RSP: 'May 1, 2003' }[v] || 'launch') + ' (ETF launch) →');
+  }
+  window.mhFK = FK;
+  const VK = (v === 'QQQ' || v === 'SOXX') ? { k: 'ps', z: 'zps', name: 'Price-to-sales of holdings', f: d3.format('.2f'), u: '×' } : { k: 'cape', z: 'zcape', name: 'CAPE of holdings (price ÷ 10-yr inflation-adjusted earnings)', f: d3.format('.1f'), u: '' };
+  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', V.t - 6).text(VK.name + ' · shaded red = most expensive 10% / 20% of its history, green = cheapest · dashed = median');
+  const vAll = all.map((r) => r.val[VK.k]).filter((x) => x != null);
+  const vv = rows.map((r) => r.val[VK.k]).filter((x) => x != null);
+  window.mhYV = null;
+  if (vv.length) {
+    const lastD = rows[rows.length - 1].d;
+    const upTo = all.filter((r) => r.d <= lastD).map((r) => r.val[VK.k]).filter((x) => x != null).sort(d3.ascending);
+    const qv = (p) => d3.quantile(upTo, p);
+    const q10 = qv(0.1), q20 = qv(0.2), q50 = qv(0.5), q80 = qv(0.8), q90 = qv(0.9);
+    const avgV = d3.mean(upTo), sdV = d3.deviation(upTo) || 0;
+    const lo = Math.min(d3.min(vv), q10), hi = Math.max(d3.max(vv), q90), pv = (hi - lo) * 0.06 || 1;
+    const yV = d3.scaleLinear().domain([Math.max(0, lo - pv), hi + pv]).range([V.t + V.h, V.t]).clamp(true);
+    window.mhYV = yV; window.mhVF = VK.f;
+    const band = (a, b, c, o) => svg.append('rect').attr('x', m.l).attr('width', W - m.l - m.r).attr('y', yV(b)).attr('height', Math.max(0, yV(a) - yV(b))).style('fill', c).style('opacity', o);
+    band(q80, q90, 'var(--color-bad)', 0.10); band(q90, yV.domain()[1], 'var(--color-bad)', 0.24);
+    band(q10, q20, 'var(--color-ok)', 0.10); band(yV.domain()[0], q10, 'var(--color-ok)', 0.24);
+    svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yV(q50)).attr('y2', yV(q50)).style('stroke', 'var(--cds-chart-reference)').style('stroke-dasharray', '4 3');
+    svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yV).tickValues([q10, q50, q90]).tickFormat(VK.f).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+    [[q90, 'Most expensive 10%'], [q80, '80th pct'], [q50, 'Median'], [q20, '20th pct'], [q10, 'Cheapest 10%']].forEach(([yy, t]) => { if (yy > yV.domain()[0] && yy < yV.domain()[1]) svg.append('text').attr('class', 'mh-plabel').attr('x', W - m.r - 2).attr('y', yV(yy) - 2).attr('text-anchor', 'end').style('font-size', '10px').text(t); });
+    svg.append('path').datum(rows).attr('fill', 'none').style('stroke', '#22b8cf').attr('stroke-width', 2).attr('stroke-linejoin', 'round').attr('d', d3.line().defined((r) => r.val[VK.k] != null).x((r) => x(r.d)).y((r) => yV(r.val[VK.k])));
+    const lastV = [...rows].reverse().find((r) => r.val[VK.k] != null);
+    if (lastV) {
+      const upto = all.filter((r) => r.d <= lastV.d && r.val[VK.k] != null).map((r) => r.val[VK.k]);
+      const pct = Math.round(100 * upto.filter((y) => y <= lastV.val[VK.k]).length / upto.length);
+      const zz = sdV ? (lastV.val[VK.k] - avgV) / sdV : 0;
+      svg.append('circle').attr('cx', x(lastV.d)).attr('cy', yV(lastV.val[VK.k])).attr('r', 3.5).style('fill', '#22b8cf');
+      svg.append('text').attr('class', 'mh-plabel').attr('x', m.l + 4).attr('y', V.t + 12).style('font-weight', 600).style('fill', pct >= 80 ? 'var(--color-bad)' : pct <= 20 ? 'var(--color-ok)' : 'var(--color-fg)')
+        .text(d3.utcFormat('%b %-d, %Y')(lastV.d) + ': ' + VK.f(lastV.val[VK.k]) + VK.u + ' · ' + (zz > 0 ? '+' : '') + zz.toFixed(1) + 'σ vs average · higher than ' + pct + '% of days since 1991');
+    }
+  } else {
+    svg.append('text').attr('class', 'mh-plabel').attr('x', m.l + 8).attr('y', V.t + V.h / 2).text('No valuation data for this period');
+  }
+  window.mhYFF = null; window.mhYG = null; window.mhYJ = null; window.mhYC = null; window.mhYU = null;
+  {
+    const FFC = '#f08c00', GC = '#d4af37', CPC = '#e64980', PPC = '#9775fa', UNC = '#4dabf7';
+    const lab = (P0, parts) => { const t = svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P0.t - 6); parts.forEach((p) => { const s = t.append('tspan').text(p[0]); if (p[1]) s.style('fill', p[1]).style('font-weight', 600); }); };
+    const pctAxis = (P0, vals, keyName) => {
+      const lo0 = Math.min(0, d3.min(vals)), hi0 = Math.max(1, d3.max(vals)), pd0 = (hi0 - lo0) * 0.06;
+      const y = d3.scaleLinear().domain([lo0 < 0 ? lo0 - pd0 : 0, hi0 + pd0]).nice(4).range([P0.t + P0.h, P0.t]);
+      window[keyName] = y;
+      svg.append('g').selectAll('line').data(y.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y).style('stroke', (t) => t === 0 ? 'var(--cds-chart-axis)' : 'var(--cds-chart-grid)');
+      svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).ticks(4).tickFormat((t) => t + '%').tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+      return y;
+    };
+    const stepLine = (y, k, c, w, dash) => svg.append('path').datum(rows).attr('fill', 'none').style('stroke', c).attr('stroke-width', w).style('stroke-dasharray', dash).attr('d', d3.line().curve(d3.curveStepAfter).defined((r) => r[k] != null).x((r) => x(r.d)).y((r) => y(r[k])));
+    const noData = (P0, t) => svg.append('text').attr('class', 'mh-plabel').attr('x', m.l + 8).attr('y', P0.t + P0.h / 2).text(t);
+    // 1. Fed funds + gold
+    lab(M, [['Fed funds rate (%, monthly average, left)', FFC], ['  ·  '], ['Gold ($ per ounce, right)', GC]]);
+    var ffv = rows.map((r) => r.ff).filter((q) => q != null), gv = rows.map((r) => r.gold).filter((q) => q != null);
+    if (ffv.length) stepLine(pctAxis(M, ffv, 'mhYFF'), 'ff', FFC, 2, null);
+    // 2. CPI + PPI
+    lab(C, [['CPI inflation', CPC], ['  ·  '], ['PPI inflation (dashed)', PPC], ['  · % change from a year earlier']]);
+    const cv = rows.flatMap((r) => [r.cpiY, r.ppiY]).filter((q) => q != null);
+    if (cv.length) { const yC = pctAxis(C, cv, 'mhYC'); stepLine(yC, 'ppiY', PPC, 1.5, '4 2'); stepLine(yC, 'cpiY', CPC, 2, null); } else noData(C, 'No inflation data for this period');
+    // 3. Unemployment + monthly job change
+    lab(U, [['Unemployment rate (%, left)', UNC], ['  ·  '], ['Monthly change in nonfarm jobs (thousands, right): bars', 'var(--color-ok)']]);
+    const jv = rows.map((r) => r.jobs).filter((q) => q != null);
+    if (jv.length) {
+      const absS = jv.map(Math.abs).sort(d3.ascending);
+      const a = Math.max(100, (d3.quantile(absS, 0.98) || 100) * 1.15);
+      const yJ = d3.scaleLinear().domain([-a, a]).nice(2).range([U.t + U.h, U.t]).clamp(true);
+      window.mhYJ = yJ;
+      svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yJ).tickValues([yJ.domain()[0], 0, yJ.domain()[1]]).tickFormat((t) => (t > 0 ? '+' : '') + d3.format(',')(t) + 'K').tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
+      const ar = (f) => d3.area().curve(d3.curveStepAfter).defined((r) => r.jobs != null).x((r) => x(r.d)).y0(yJ(0)).y1((r) => yJ(f(r.jobs)));
+      svg.append('path').datum(rows).style('fill', 'var(--color-ok)').style('opacity', 0.45).attr('d', ar((j) => Math.max(0, j)));
+      svg.append('path').datum(rows).style('fill', 'var(--color-bad)').style('opacity', 0.45).attr('d', ar((j) => Math.min(0, j)));
+      svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yJ(0)).attr('y2', yJ(0)).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '2 3');
+    }
+    const uv = rows.map((r) => r.unr).filter((q) => q != null);
+    if (uv.length) {
+      const ulo = d3.min(uv), uhi = d3.max(uv), up = Math.max(0.3, (uhi - ulo) * 0.1);
+      const yU = d3.scaleLinear().domain([Math.max(0, ulo - up), uhi + up]).nice(3).range([U.t + U.h, U.t]);
+      window.mhYU = yU;
+      svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yU).ticks(3).tickFormat((t) => t + '%').tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+      stepLine(yU, 'unr', UNC, 2, null);
+    }
+    if (!jv.length && !uv.length) noData(U, 'No jobs data for this period');
+    // 4. Positioning: FINRA margin debt y/y, CFTC leveraged funds net % of OI (left, %), NAAIM exposure (right)
+    window.mhYL = null; window.mhYN = null;
+    {
+      const MDC = '#f76707', LVC = '#7048e8', NAC = '#12b886';
+      lab(L, [['Leverage · '], ['Margin debt y/y (3-wk lag)', MDC], [' · '], ['HF futures % OI (3-day lag)', LVC]]);
+      const lvals = rows.flatMap((r) => [r.mdY, r.lev]).filter((q) => q != null);
+      if (lvals.length) {
+        const yL = pctAxis(L, lvals, 'mhYL');
+        stepLine(yL, 'lev', LVC, 1.5, null);
+        stepLine(yL, 'mdY', MDC, 2, null);
+      } else noData(L, 'No leverage data for this period (margin debt starts 1997, futures positioning 2006)');
+      // 5. Sentiment: put/call (left) and NAAIM (right)
+      window.mhYP = null;
+      const PCC = '#e8590c';
+      lab(N, [['Sentiment · '], ['Put/call ratio, 5-day avg (left)', PCC], [' · '], ['NAAIM exposure (right, 3-mo lag)', NAC]]);
+      const pv = rows.map((r) => r.pcr).filter((q) => q != null);
+      const nv = rows.map((r) => r.naaim).filter((q) => q != null);
+      if (pv.length) {
+        const plo = d3.min(pv), phi = d3.max(pv), pp = Math.max(0.05, (phi - plo) * 0.08);
+        const yPC = d3.scaleLinear().domain([Math.max(0, plo - pp), phi + pp]).nice(3).range([N.t + N.h, N.t]);
+        window.mhYP = yPC;
+        svg.append('g').selectAll('line').data(yPC.ticks(3)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yPC).attr('y2', yPC).style('stroke', 'var(--cds-chart-grid)');
+        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yPC).ticks(3).tickFormat(d3.format('.2f')).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+        svg.append('path').datum(rows).attr('fill', 'none').style('stroke', PCC).attr('stroke-width', 1.75).attr('stroke-linejoin', 'round').attr('d', d3.line().defined((r) => r.pcr != null).x((r) => x(r.d)).y((r) => yPC(r.pcr)));
+      }
+      if (nv.length) {
+        const yN = d3.scaleLinear().domain([Math.min(0, d3.min(nv) - 10), Math.max(110, d3.max(nv) + 10)]).nice(3).range([N.t + N.h, N.t]);
+        window.mhYN = yN;
+        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yN).ticks(3).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
+        stepLine(yN, 'naaim', NAC, 1.75, '4 2');
+      }
+      if (!pv.length && !nv.length) noData(N, 'No sentiment data for this period (put/call: Nov 2006–Oct 2019 and the last 12 months; NAAIM: Feb 2024 on)');
+    }
+    if (gv.length) {
+      const gmin = d3.min(gv), gmax = d3.max(gv), gp = (gmax - gmin) * 0.08 || gmax * 0.02 || 1;
+      const yG = d3.scaleLinear().domain([Math.max(0, gmin - gp), gmax + gp]).nice(4).range([M.t + M.h, M.t]);
+      window.mhYG = yG;
+      svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yG).ticks(4).tickFormat((t) => '$' + d3.format(',.0f')(t)).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
+      svg.append('path').datum(rows).attr('fill', 'none').style('stroke', GC).attr('stroke-width', 1.75).attr('stroke-linejoin', 'round').attr('d', d3.line().defined((r) => r.gold != null).x((r) => x(r.d)).y((r) => yG(r.gold)));
+    }
+    if (!ffv.length && !gv.length) svg.append('text').attr('class', 'mh-plabel').attr('x', m.l + 8).attr('y', M.t + M.h / 2).text('No rate or gold data for this period');
+  }
+  svg.append('g').selectAll('line').data([0, 25, 50, 75, 100]).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yS).attr('y2', yS).style('stroke', (d) => d === 50 ? 'var(--cds-chart-reference)' : 'var(--cds-chart-grid)').style('stroke-dasharray', (d) => d === 50 ? '4 3' : null);
+  svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yS).tickValues([0, 25, 50, 75, 100]).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+  const nt = W < 420 ? 3 : 6;
+  const tf = rows.length > 800 ? d3.utcFormat('%Y') : rows.length > 130 ? d3.utcFormat("%b '%y") : d3.utcFormat('%b %-d');
+  svg.append('g').attr('class', 'ax').attr('transform', 'translate(0,' + B + ')').call(d3.axisBottom(xi).tickValues([...new Set(d3.scaleUtc().domain([rows[0].d, rows[rows.length - 1].d]).ticks(nt).map((t) => Math.min(rows.length - 1, d3.bisector((r) => r.d).left(rows, t))))]).tickFormat((i) => tf(rows[i].d)).tickSize(0).tickPadding(8)).call((g) => g.select('.domain').remove());
+  keys.slice().reverse().forEach((k) => {
+    svg.append('path').datum(rows).attr('fill', 'none').style('stroke', col[k]).attr('stroke-width', k === 'Overall' ? 3 : 1.5).style('stroke-dasharray', k === 'Thrust' ? '5 3' : null).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('d', d3.line().x((r) => x(r.d)).y((r) => yS(r[k])));
+  });
+  const yZ = d3.scaleLinear().domain([-3.5, 3.5]).range([Z.t + Z.h, Z.t]).clamp(true);
+  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', Z.t - 6).text('Standard deviations (σ) from each score\'s 1-year average');
+  svg.append('rect').attr('x', m.l).attr('width', W - m.l - m.r).attr('y', yZ(1)).attr('height', yZ(-1) - yZ(1)).style('fill', 'var(--cds-chart-grid)').style('opacity', 0.45);
+  const zc = (d) => d === 0 ? 'var(--cds-chart-axis)' : d > 0 ? 'var(--color-ok)' : 'var(--color-bad)';
+  svg.append('g').selectAll('line').data([-3, -2, 0, 2, 3]).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yZ).attr('y2', yZ).style('stroke', zc).style('stroke-opacity', (d) => d === 0 ? 1 : Math.abs(d) === 3 ? 0.85 : 0.45).attr('stroke-width', (d) => Math.abs(d) === 3 ? 2 : 1);
+  svg.append('g').selectAll('text').data([-3, -2, 2, 3]).join('text').attr('class', 'mh-plabel').attr('x', W - m.r - 2).attr('y', (d) => yZ(d) + (d > 0 ? -4 : 12)).attr('text-anchor', 'end').style('fill', zc).text((d) => (d > 0 ? '+' : '−') + Math.abs(d) + 'σ');
+  svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yZ).tickValues([-3, -2, -1, 0, 1, 2, 3]).tickFormat((t) => (t > 0 ? '+' : '') + t).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+  keys.slice().reverse().forEach((k) => {
+    svg.append('path').datum(rows).attr('fill', 'none').style('stroke', col[k]).attr('stroke-width', k === 'Overall' ? 3 : 1.5).style('stroke-dasharray', k === 'Thrust' ? '5 3' : null).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('d', d3.line().defined((r) => r.z[k] != null).x((r) => x(r.d)).y((r) => yZ(+r.z[k])));
+  });
+  const vline = svg.append('line').attr('y1', T0).attr('y2', B).style('stroke', 'var(--cds-chart-axis)').style('display', 'none');
+  const hline = svg.append('line').attr('x1', m.l).attr('x2', W - m.r).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3').style('display', 'none').style('pointer-events', 'none');
+  const hlab = svg.append('text').attr('x', m.l + 4).style('font-size', '11px').style('font-weight', 600).style('font-family', 'var(--font-anthropic-sans)').style('fill', 'var(--color-fg)').style('paint-order', 'stroke').style('stroke', 'var(--color-bg)').style('stroke-width', 3).style('display', 'none').style('pointer-events', 'none');
+  const hval = (py) => {
+    if (py >= P.t && py <= P.t + P.h) return '$' + d3.format(',.2f')(yP.invert(py));
+    if (py >= V.t && py <= V.t + V.h && window.mhYV) return VK.f(window.mhYV.invert(py));
+    if (py >= L.t && py <= L.t + L.h && window.mhYL) return (window.mhYL.invert(py) > 0 ? '+' : '') + window.mhYL.invert(py).toFixed(1) + '%';
+    if (py >= N.t && py <= N.t + N.h && (window.mhYP || window.mhYN)) return [window.mhYP ? 'Put/call ' + window.mhYP.invert(py).toFixed(2) : null, window.mhYN ? 'NAAIM ' + Math.round(window.mhYN.invert(py)) : null].filter(Boolean).join(' · ');
+    if (py >= U.t && py <= U.t + U.h && (window.mhYU || window.mhYJ)) { const j = window.mhYJ ? Math.round(window.mhYJ.invert(py)) : null; return [window.mhYU ? 'Unemployment ' + window.mhYU.invert(py).toFixed(1) + '%' : null, j == null ? null : 'Jobs ' + (j > 0 ? '+' : '') + d3.format(',')(j) + 'K'].filter(Boolean).join(' · '); }
+    if (py >= C.t && py <= C.t + C.h && window.mhYC) return (window.mhYC.invert(py) > 0 ? '+' : '') + window.mhYC.invert(py).toFixed(1) + '% y/y';
+    if (py >= M.t && py <= M.t + M.h && (window.mhYFF || window.mhYG)) return [window.mhYFF ? 'Fed funds ' + window.mhYFF.invert(py).toFixed(2) + '%' : null, window.mhYG ? 'Gold $' + d3.format(',.0f')(window.mhYG.invert(py)) : null].filter(Boolean).join(' · ');
+    if (py >= S.t && py <= S.t + S.h) return 'Score ' + Math.round(yS.invert(py));
+    if (py >= Z.t && py <= Z.t + Z.h) { const z = yZ.invert(py); return (z > 0 ? '+' : '') + z.toFixed(1) + 'σ'; }
+    return null;
+  };
+  const tip = mhEl('div', 'mh-tip'); el.append(tip);
+  const bis = d3.bisector((r) => r.d).center;
+  svg.append('rect').attr('x', m.l).attr('y', T0).attr('width', W - m.l - m.r).attr('height', B - T0).attr('fill', 'transparent')
+    .style('cursor', maxOff > 0 ? (window.mhDrag ? 'grabbing' : 'grab') : null).style('touch-action', 'pan-y')
+    .on('pointerdown', (ev) => {
+      if (maxOff <= 0) return;
+      tip.style.display = 'none'; vline.style('display', 'none'); window.mhHoverDate = null;
+      const per = (W - m.l - m.r) / Math.max(1, n - 1);
+      window.mhDrag = { x0: ev.clientX, off0: window.mhOff, per, maxOff, raf: 0 };
+      const mv = (e) => {
+        const g = window.mhDrag; if (!g) return;
+        const no = Math.max(0, Math.min(g.maxOff, g.off0 + Math.round((e.clientX - g.x0) / g.per)));
+        if (no !== window.mhOff) { window.mhOff = no; if (!g.raf) g.raf = requestAnimationFrame(() => { g.raf = 0; dash.draw('hist'); }); }
+      };
+      const up = () => { window.mhDrag = null; window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); dash.draw('hist'); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      ev.preventDefault();
+    })
+    .on('dblclick', () => { window.mhOff = 0; dash.draw('hist'); })
+    .on('pointermove', (ev) => {
+      if (window.mhDrag) return;
+      const [px, py] = d3.pointer(ev); const r = rows[Math.max(0, Math.min(rows.length - 1, Math.round(xi.invert(px))))];
+      vline.attr('x1', x(r.d)).attr('x2', x(r.d)).style('display', null);
+      hline.attr('y1', py).attr('y2', py).style('display', null);
+      { const hv = hval(py); if (hv) hlab.attr('y', py - 4).text(hv).style('display', null); else hlab.style('display', 'none'); }
+      setHover(d3.utcFormat('%Y-%m-%d')(r.d));
+      const pl = mhEl('div'); const pc = mhEl('span', null, '■ '); pc.style.color = zColor(r.z.Overall); pl.append(pc, v + ' price: $' + d3.format(',.2f')(r.price));
+      { const vs = (x, n) => x == null ? '—' : (+x).toFixed(n); const zs = (z) => z == null ? '' : ' (' + (z > 0 ? '+' : '') + (+z).toFixed(1) + 'σ)';
+        const vl = mhEl('div'); const vi = mhEl('span', null, '■ '); vi.style.color = '#22b8cf';
+        { const key = (v === 'QQQ' || v === 'SOXX') ? 'ps' : 'cape'; const cur = r.val[key]; if (cur != null) { const hist = all.filter((q) => q.d <= r.d && q.val[key] != null).map((q) => q.val[key]); const pc = Math.round(100 * hist.filter((y) => y <= cur).length / hist.length); const pl2 = mhEl('div'); pl2.style.cssText = 'font-weight:600'; pl2.append((key === 'ps' ? 'Price-to-sales' : 'CAPE') + ' higher than ' + pc + '% of days since 1991'); pl.append(pl2); } }
+        vl.append(vi, 'CAPE ' + vs(r.val.cape, 1) + zs(r.val.zcape) + ' · P/E ' + vs(r.val.pe, 1) + zs(r.val.zpe)); pl.append(vl);
+        const vl2 = mhEl('div'); vl2.style.paddingLeft = '14px'; vl2.append('P/S ' + vs(r.val.ps, 2) + zs(r.val.zps) + ' · Earnings yield − 10y: ' + (r.val.gap == null ? '—' : (r.val.gap > 0 ? '+' : '') + (+r.val.gap).toFixed(2) + ' pts') + zs(r.val.zgap)); pl.append(vl2); }
+      if (r.ff != null || r.gold != null) { const ml2 = mhEl('div'); const a1 = mhEl('span', null, '■ '); a1.style.color = '#f08c00'; const a2 = mhEl('span', null, '  ■ '); a2.style.color = '#d4af37'; ml2.append(a1, 'Fed funds ' + (r.ff == null ? '—' : (+r.ff).toFixed(2) + '%'), a2, 'Gold ' + (r.gold == null ? '—' : '$' + d3.format(',.0f')(r.gold))); pl.append(ml2); }
+      { const mon = (s) => s ? ' (' + d3.utcFormat('%b')(d3.utcParse('%Y-%m')(s)) + ')' : ''; const pc = (q) => q == null ? '—' : (q > 0 ? '+' : '') + (+q).toFixed(1) + '%';
+        const l3 = mhEl('div'); const b1 = mhEl('span', null, '■ '); b1.style.color = '#e64980'; const b2 = mhEl('span', null, '  ■ '); b2.style.color = '#9775fa';
+        l3.append(b1, 'CPI ' + pc(r.cpiY) + mon(r.cpiM), b2, 'PPI ' + pc(r.ppiY)); pl.append(l3);
+        const l4 = mhEl('div'); const b3 = mhEl('span', null, '■ '); b3.style.color = '#4dabf7'; const b4 = mhEl('span', null, '  ■ '); b4.style.color = 'var(--color-ok)';
+        l4.append(b3, 'Unemployment ' + (r.unr == null ? '—' : (+r.unr).toFixed(1) + '%'), b4, 'Jobs ' + (r.jobs == null ? '—' : (r.jobs > 0 ? '+' : '') + d3.format(',')(r.jobs) + 'K') + mon(r.jobsM)); pl.append(l4);
+        if (r.mdY != null || r.lev != null || r.naaim != null) { const l5 = mhEl('div'); const c1 = mhEl('span', null, '■ '); c1.style.color = '#f76707'; const c2 = mhEl('span', null, '  ■ '); c2.style.color = '#7048e8'; const c3 = mhEl('span', null, '  ■ '); c3.style.color = '#12b886';
+          l5.append(c1, 'Margin debt ' + (r.mdY == null ? '—' : '$' + d3.format(',')(r.mdB) + 'B, ' + pc(r.mdY) + ' y/y' + mon(r.mdM)), c2, 'HF futures ' + pc(r.lev) + ' of OI' + (r.levD ? ' (as of ' + d3.utcFormat('%b %-d')(d3.utcParse('%Y-%m-%d')(r.levD)) + ')' : '')); pl.append(l5); }
+        if (r.pcr != null || r.naaim != null) { const l6 = mhEl('div'); const e1 = mhEl('span', null, '■ '); e1.style.color = '#e8590c'; const e2 = mhEl('span', null, '  ■ '); e2.style.color = '#12b886';
+          l6.append(e1, 'Put/call ' + (r.pcr == null ? '—' : (+r.pcr).toFixed(2) + (r.pcrS ? ' (' + r.pcrS + ')' : '')), e2, 'NAAIM ' + (r.naaim == null ? '—' : (+r.naaim).toFixed(0))); pl.append(l6); } }
+      [['Hold', 'Stay invested', 'var(--color-fg-muted)'], ['Sig', '1-yr σ signals', '#e0a400']].forEach((k) => { if (r.fund[k[0]] != null) { const l = mhEl('div'); const i = mhEl('span', null, '— '); i.style.color = k[2]; l.append(i, k[1] + ': $' + d3.format(',.0f')(r.fund[k[0]])); pl.append(l); } });
+      tip.replaceChildren(mhEl('div', 'd', d3.utcFormat('%a %b %-d, %Y')(r.d)), pl, ...keys.map((k) => { const l = mhEl('div'); const i = mhEl('span', null, '■ '); i.style.color = col[k]; l.append(i, k + ': ' + Math.round(r[k]) + (r.z[k] != null ? ' · ' + (r.z[k] > 0 ? '+' : '') + (+r.z[k]).toFixed(1) + 'σ' : '')); return l; }));
+      tip.style.display = 'block';
+      const tx = x(r.d) + 12, tw = tip.offsetWidth;
+      tip.style.left = (tx + tw > W ? x(r.d) - tw - 12 : tx) + 'px';
+      tip.style.top = Math.max(T0, Math.min(py, H - tip.offsetHeight - 30)) + 20 + 'px';
+    })
+    .on('pointerleave', () => { tip.style.display = 'none'; vline.style('display', 'none'); hline.style('display', 'none'); hlab.style('display', 'none'); setHover(null); });
+});
+</script>
+
+<script>
+window.mhPlaySync = () => {
+  const on = !!window.mhAnimTimer;
+  document.querySelectorAll('.mh-playbtn').forEach((b) => { b.textContent = on ? '■ Stop' : '▶ Play the 20 dots'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+};
+window.mhPlayToggle = () => {
+  const stop = () => { clearInterval(window.mhAnimTimer); window.mhAnimTimer = null; window.mhAnimK = null; dash.draw('quads'); window.mhPlaySync(); };
+  if (window.mhAnimTimer) { stop(); return; }
+  window.mhAnimK = 1;
+  window.mhAnimTimer = setInterval(() => {
+    if (window.mhAnimK >= 20) { stop(); return; }
+    window.mhAnimK += 1; dash.draw('quads');
+  }, 350);
+  dash.draw('quads'); window.mhPlaySync();
+};
+if (!window.mhPlayBound) { window.mhPlayBound = true; document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.mh-playbtn')) window.mhPlayToggle(); }); }
+window.mhHorizons = [
+  { key: 'SIG', name: 'Score vs 1-year σ', old: true },
+  { key: '1Y', name: '1 year', reg: 252, str: 63, step: 12 },
+  { key: '6M', name: '6 months', reg: 126, str: 42, step: 6 },
+  { key: '3M', name: '3 months', reg: 63, str: 21, step: 3 },
+  { key: '1M', name: '1 month', reg: 21, str: 10, step: 1 }
+];
+window.mhQB = { buy: ['Buy', '#2fae5f', '#c9efd6'], hold: ['Hold', '#e0a400', '#f6e3a6'], watch: ['Watch', '#3b82f6', '#cfe0ff'], sell: ['Sell', '#e5484d', '#f9c9ca'] };
+window.mhQuad2 = (s, hrs, ti, cfg, v) => {
+  const QB = window.mhQB;
+  const qOf = (z, sc) => sc >= 50 ? (z < 0 ? QB.buy : QB.hold) : (z < 0 ? QB.watch : QB.sell);
+  const vals = hrs.map((r) => (r[s] == null ? NaN : +r[s]));
+  const mean = (i, n) => { if (i - n + 1 < 0) return NaN; let a = 0; for (let j = i - n + 1; j <= i; j++) a += vals[j]; return a / n; };
+  const sdv = (i) => { const n = 252; if (i - n + 1 < 0) return NaN; const mu = mean(i, n); let a = 0; for (let j = i - n + 1; j <= i; j++) a += (vals[j] - mu) ** 2; return Math.sqrt(a / (n - 1)); };
+  const pt = (i) => { const y = mean(i, cfg.reg), x = (vals[i] - mean(i, cfg.str)) / sdv(i); return isFinite(x) && isFinite(y) ? { i, x, y, date: hrs[i].date } : null; };
+  const pts = [];
+  for (let k = 19; k >= 0; k--) { const idx = ti - k * cfg.step; if (idx >= 0 && (cfg.minIdx == null || idx >= cfg.minIdx)) { const p = pt(idx); if (p) pts.push(p); } }
+  const qc = mhEl('div', 'mh-card');
+  qc.style.position = 'relative';
+  qc.append(mhEl('div', 'k', s));
+  if (!pts.length || pts[pts.length - 1].i !== ti) { qc.append(mhEl('div', 'ch', 'Not enough history for this date.')); return qc; }
+  const cur = pts[pts.length - 1], cq = qOf(cur.x, cur.y);
+  const W = 160, H = 132, m = { l: 20, r: 4, t: 4, b: 18 };
+  const xq = d3.scaleLinear().domain([-3, 3]).range([m.l, W - m.r]).clamp(true);
+  const yq = d3.scaleLinear().domain([0, 100]).range([H - m.b, m.t]).clamp(true);
+  const svg = d3.select(qc).append('svg').attr('viewBox', '0 0 ' + W + ' ' + H).attr('width', '100%').style('display', 'block').style('margin-top', '6px')
+    .attr('role', 'img').attr('aria-label', v + ' ' + s + ', ' + cfg.name + ': ' + cq[0] + ' corner, regime ' + Math.round(cur.y) + ', stretch ' + cur.x.toFixed(1) + ' sigma');
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'none').style('stroke', 'var(--color-border-line)');
+  svg.append('line').attr('x1', xq(0)).attr('x2', xq(0)).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3');
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yq(50)).attr('y2', yq(50)).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '3 3');
+  const axs = (sel) => sel.style('font-size', '7px').style('fill', 'var(--color-fg-muted)').style('font-family', 'var(--font-anthropic-sans)').style('font-variant-numeric', 'tabular-nums');
+  axs(svg.append('g').selectAll('text').data([0, 50, 100]).join('text').attr('x', m.l - 3).attr('y', (d) => yq(d) + (d === 100 ? 6 : d === 0 ? -1 : 2.5)).attr('text-anchor', 'end').text((d) => d));
+  axs(svg.append('g').selectAll('text').data([-3, -2, -1, 0, 1, 2, 3]).join('text').attr('x', (d) => xq(d)).attr('y', H - m.b + 8).attr('text-anchor', (d) => d === -3 ? 'start' : d === 3 ? 'end' : 'middle').text((d) => (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d)));
+  axs(svg.append('text').attr('x', (m.l + W - m.r) / 2).attr('y', H - 1).attr('text-anchor', 'middle').text('σ vs ' + cfg.str + '-day avg'));
+  axs(svg.append('text').attr('transform', 'translate(6,' + ((m.t + H - m.b) / 2) + ') rotate(-90)').attr('text-anchor', 'middle').text(cfg.reg + '-day avg score'));
+  const LH = 8;
+  const ql = [
+    [m.l + 3, m.t + 9, 'start', QB.buy, ['A dip in an', 'uptrend, often a', 'buying chance']],
+    [W - m.r - 3, m.t + 9, 'end', QB.hold, ['Strong, but', 'stretched; it can', 'stay that way']],
+    [m.l + 3, H - m.b - 4 - 3 * LH, 'start', QB.watch, ['A selling climax,', 'but there can be', 'more downside']],
+    [W - m.r - 3, H - m.b - 4 - 3 * LH, 'end', QB.sell, ['A bear-market', 'rally, often a', 'selling chance']]
+  ];
+  const qt = svg.append('g').style('pointer-events', 'none').selectAll('text').data(ql).join('text').attr('x', (d) => d[0]).attr('y', (d) => d[1]).attr('text-anchor', (d) => d[2]).style('font-size', '7px').style('font-family', 'var(--font-anthropic-sans)');
+  qt.selectAll('tspan').data((d) => [[d[0], d[3][0].toUpperCase(), d[3][1], true]].concat(d[4].map((t) => [d[0], t, d[3][1], false]))).join('tspan').attr('x', (p) => p[0]).attr('dy', (p, i) => (i ? LH : 0)).text((p) => p[1])
+    .style('fill', (p) => p[2]).style('font-weight', (p) => (p[3] ? 700 : 400)).style('opacity', (p) => (p[3] ? 1 : 0.75));
+  const px = (p) => xq(p.x), py = (p) => yq(p.y);
+  const past = pts.slice(0, -1);
+  svg.append('g').selectAll('circle').data(past).join('circle').attr('cx', px).attr('cy', py).attr('r', 2.6)
+    .style('fill', (p, i) => { const q = qOf(p.x, p.y); return d3.interpolateRgb(q[2], q[1])(0.15 + 0.85 * i / Math.max(1, past.length - 1)); });
+  if (past.length) svg.append('circle').attr('cx', px(past[0])).attr('cy', py(past[0])).attr('r', 4).style('fill', 'var(--color-panel)').style('stroke', qOf(past[0].x, past[0].y)[2]).attr('stroke-width', 1.75);
+  svg.append('circle').attr('cx', px(cur)).attr('cy', py(cur)).attr('r', 5).style('fill', cq[1]).style('stroke', 'var(--color-bg)').attr('stroke-width', 1.5).style('pointer-events', 'none');
+  const qtip = mhEl('div', 'mh-tip'); qc.append(qtip);
+  const svgNode = svg.node();
+  const showTip = (ev, p) => {
+    const q = qOf(p.x, p.y);
+    const b = mhEl('div', null, q[0]); b.style.cssText = 'color:' + q[1] + ';font-weight:600';
+    qtip.replaceChildren(mhEl('div', 'd', d3.utcFormat('%a %b %-d, %Y')(d3.utcParse('%Y-%m-%d')(p.date))), b, mhEl('div', null, cfg.reg + '-day avg ' + Math.round(p.y) + ' · stretch ' + mhSigned(p.x.toFixed(1)) + 'σ'));
+    qtip.style.display = 'block';
+    const cb = qc.getBoundingClientRect(), sb = svgNode.getBoundingClientRect(), k = sb.width / W;
+    let lx = sb.left - cb.left + px(p) * k + 8, ty = sb.top - cb.top + py(p) * k - qtip.offsetHeight - 6;
+    if (lx + qtip.offsetWidth > cb.width) lx = sb.left - cb.left + px(p) * k - qtip.offsetWidth - 8;
+    if (ty < 0) ty = sb.top - cb.top + py(p) * k + 8;
+    qtip.style.left = lx + 'px'; qtip.style.top = ty + 'px';
+  };
+  svg.append('g').selectAll('circle').data(pts).join('circle').attr('cx', px).attr('cy', py).attr('r', 6).style('fill', 'transparent')
+    .on('pointerenter', showTip).on('pointerdown', showTip).on('pointerleave', () => { qtip.style.display = 'none'; });
+  const cap = mhEl('div', 'ch');
+  const cb2 = mhEl('b', null, cq[0]); cb2.style.color = cq[1];
+  cap.append(cb2, ' · avg ' + Math.round(cur.y) + ' · ' + mhSigned(cur.x.toFixed(1)) + 'σ');
+  qc.append(cap);
+  return qc;
+};
+dash.draw('quads', (el) => {
+  const h = dash.data('history');
+  if (!mhState(el, h.status, 'the history')) return;
+  const v = window.mhView;
+  const hrs = h.data.filter((x) => x.view === v).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!hrs.length) { el.textContent = '—'; return; }
+  let ti = hrs.length - 1;
+  const want = window.mhHoverDate || window.mhViewEnd;
+  if (want) { const j = hrs.findIndex((x) => x.date === want); if (j >= 0) ti = j; }
+  const asOf = d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(hrs[ti].date));
+  window.mhHzHidden = window.mhHzHidden || {};
+  const bar = mhEl('div', 'mh-rngs'); bar.style.cssText = 'flex-wrap:wrap;margin-bottom:var(--cds-gap-sm)';
+  bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Show or hide horizons');
+  window.mhHorizons.forEach((cfg) => {
+    const on = !window.mhHzHidden[cfg.key];
+    const b = mhEl('button', 'mh-rng' + (on ? ' on' : ''), (on ? '✓ ' : '') + cfg.name, { 'aria-pressed': on ? 'true' : 'false' });
+    b.addEventListener('click', () => { window.mhHzHidden[cfg.key] = on; dash.draw('quads'); });
+    bar.append(b);
+  });
+  const playing = !!window.mhAnimTimer;
+  const pb = mhEl('button', 'mh-rng' + (playing ? ' on' : ''), playing ? '■ Stop' : '▶ Play the 20 dots', { 'aria-pressed': playing ? 'true' : 'false' });
+  pb.style.marginLeft = 'auto';
+  pb.addEventListener('click', () => window.mhPlayToggle());
+  bar.append(pb);
+  const shown = window.mhHorizons.filter((cfg) => !window.mhHzHidden[cfg.key]);
+  {
+    const lead = shown.length ? shown[shown.length - 1] : null;
+    let ad = null;
+    if (window.mhAnimK && lead) { const st0 = lead.old ? 1 : lead.step; ad = hrs[Math.max(0, ti - (20 - window.mhAnimK) * st0)].date; }
+    if (ad !== (window.mhAnimDate || null)) { window.mhAnimDate = ad; setTimeout(() => ['cards', 's-Trend', 's-Breadth', 's-Momentum', 'list-Trend', 'list-Breadth', 'list-Momentum'].forEach((n) => dash.draw(n)), 0); }
+  }
+  el.replaceChildren(bar, ...(shown.length ? shown.map((cfg) => {
+    const wrap = mhEl('div'); wrap.style.marginBottom = 'var(--cds-gap-md)';
+    const hd = mhEl('div', 'mh-sub'); hd.style.margin = '0 0 6px';
+    const t = mhEl('b', null, cfg.name); t.style.color = 'var(--color-fg)';
+    hd.append(t, ' · as of ' + asOf + ' · ' + (cfg.old ? 'up and down = today\'s score, left and right = its σ vs its 1-year average, a dot every trading day (score and σ move together, so dots mostly run along the diagonal)' : 'regime = ' + cfg.reg + '-day average, stretch vs ' + cfg.str + '-day average, a dot every ' + cfg.step + ' trading day' + (cfg.step > 1 ? 's' : '')));
+    const grid = mhEl('div', 'mh-cards'); grid.style.minHeight = '0'; grid.style.marginBottom = '0';
+    const st = cfg.old ? 1 : cfg.step, fk = window.mhAnimK;
+    const tiF = fk ? Math.max(0, ti - (20 - fk) * st) : ti;
+    window.mhAnimMinDate = fk ? hrs[Math.max(0, ti - 19 * st)].date : null;
+    if (fk) { const fl = mhEl('span', null, ' · ▶ ' + d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(hrs[tiF].date)) + ' (' + fk + '/20)'); fl.style.cssText = 'color:var(--color-fg);font-weight:600'; hd.append(fl); }
+    grid.append(...['Overall', 'Breadth', 'Trend', 'Momentum'].map((s) => cfg.old
+      ? (window.mhQuad && window.mhQuad(s, { score: Math.round(+hrs[tiF][s]) }, hrs[tiF], h, v)) || mhEl('div', 'mh-card', '—')
+      : window.mhQuad2(s, hrs, tiF, fk ? Object.assign({}, cfg, { minIdx: ti - 19 * st }) : cfg, v)));
+    window.mhAnimMinDate = null;
+    wrap.append(hd, grid);
+    return wrap;
+  }) : [mhEl('p', 'mh-sub', 'All horizons are hidden. Tap one above to show it.')]));
+});
+</script>
+</div>
+</body>
+</html>
