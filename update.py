@@ -303,6 +303,29 @@ def update_put_call():
     log(f'put/call (CNN): latest {max(have)}')
 
 
+def update_naaim():
+    """NAAIM Exposure Index from the public embeddable table (about the latest 2.5 years, ~3 months behind).
+    Merged into macro/naaim_raw.txt, newest first, as 'MM/DD/YYYY value'."""
+    import html, re
+    b = get('https://index.naaim.org/embeddable/table', as_json=False).decode('utf-8', 'replace')
+    rows = []
+    for tr in re.findall(r'<tr[^>]*>(.*?)</tr>', b, re.S):
+        cells = [html.unescape(re.sub(r'<[^>]+>', '', c)).strip() for c in re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', tr, re.S)]
+        rows.append(cells)
+    if not rows or rows[0][:2] != ['Date', 'NAAIM Number']:
+        raise RuntimeError('NAAIM table layout changed: ' + str(rows[:1]))
+    fp = os.path.join(DATA, 'macro/naaim_raw.txt')
+    have = dict(ln.split() for ln in open(fp) if ln.strip())
+    before = set(have)
+    for c in rows[1:]:
+        if len(c) >= 2 and re.fullmatch(r'\d{2}/\d{2}/\d{4}', c[0]):
+            have[c[0]] = f'{float(c[1]):.2f}'
+    key = lambda d: d[6:] + d[:2] + d[3:5]
+    days = sorted(have, key=key, reverse=True)
+    open(fp, 'w').write(''.join(f'{d} {have[d]}\n' for d in days))
+    log(f'NAAIM: +{len(set(have) - before)} weeks, latest {days[0]}')
+
+
 def fetch_all():
     if not os.environ.get('FMP_API_KEY'):
         sys.exit('Set FMP_API_KEY (environment or .env file).')
@@ -310,7 +333,8 @@ def fetch_all():
               lambda: econ('federalFunds', 'macro/ff.json'), lambda: econ('CPI', 'fund/cpi.json'),
               lambda: econ('unemploymentRate', 'macro/unrate.json'),
               lambda: econ('totalNonfarmPayroll', 'macro/payems.json'),
-              update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call):
+              update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call,
+              update_naaim):
         try:
             f()
         except Exception as e:  # noqa: BLE001

@@ -57,7 +57,7 @@ the run starts from the committed data and catches up.
 - **Margin debt:** FINRA's margin-statistics.xlsx (history first read via thetrading.tools' copy, last year checked against finra.org).
 - **CFTC:** Traders in Financial Futures, E-mini S&P 500 (code 13874A), leveraged funds long − short as % of open interest. Public API: publicreporting.cftc.gov.
 - **Put/call:** Cboe equity put/call 2006-11 → 2019-10 (free archive), CNN Fear & Greed component for the last year; gap in between. Cboe's daily stats page (cboe.com/us/options/market_statistics/daily/?dt=YYYY-MM-DD) could fill it.
-- **NAAIM:** free table only (Feb 2024 on, 3-month delay); not auto-updated. Paste new rows into `data/macro/naaim_raw.txt`.
+- **NAAIM:** free public table only (index.naaim.org/embeddable/table: about the latest 2.5 years, ~3 months behind). `update.py` merges new weeks into `data/macro/naaim_raw.txt` on every run, so new readings appear once NAAIM releases them to the free table; older history needs a NAAIM subscription.
 
 ## Publishing
 
