@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, 'data')
 PIPE = os.path.join(ROOT, 'pipeline')
 STEPS = ['dash90', 'export90', 'build_history90', 'backtest', 'valuation', 'add_valuation',
-         'add_macro', 'add_macro2', 'add_macro3', 'add_macro4', 'build_signals', 'build_scores']
+         'add_macro', 'add_macro2', 'add_macro3', 'add_macro4', 'add_macro5', 'add_labor', 'build_signals', 'build_scores']
 FMP = 'https://financialmodelingprep.com/stable/'
 UA = {'User-Agent': 'Mozilla/5.0 (market-health-dashboard updater)'}
 VERBOSE = False
@@ -288,19 +288,47 @@ def update_margin():
     log(f'margin debt: latest {max(have)}')
 
 
+def cboe_pc_day(day):
+    """Cboe equity-option call and put volume for one day from Cboe's daily market statistics page,
+    or None when the page has no data (weekend, holiday, not yet published)."""
+    import re
+    b = get('https://www.cboe.com/markets/us/options/market-statistics/daily?dt=' + day, as_json=False)
+    s = b.decode('utf-8', 'replace').replace('\\"', '"')
+    m = re.search(r'"EQUITY OPTIONS":\[\{"name":"VOLUME","call":(\d+),"put":(\d+)', s)
+    return (int(m[1]), int(m[2])) if m else None
+
+
 def update_put_call():
-    """CNN Fear & Greed put/call component (5-day average). Keeps ~1 year per call, so run at least monthly."""
-    d = get('https://production.dataviz.cnn.io/index/fearandgreed/graphdata')
-    pts = d['put_call_options']['data']
-    fp = os.path.join(DATA, 'macro/cnn_pc_clean.csv')
-    have = {r[0]: r[1] for r in csv.reader(open(fp)) if r and r[0][:2] == '20'}
-    for p in pts:
-        day = dt.datetime.fromtimestamp(p['x'] / 1000, dt.timezone.utc).date().isoformat()
-        have.setdefault(day, repr(p['y']))
-    w = csv.writer(open(fp, 'w', newline=''))
-    for k in sorted(have):
-        w.writerow([k, have[k]])
-    log(f'put/call (CNN): latest {max(have)}')
+    """Cboe equity put/call volumes, one page per weekday since the last saved day (macro/cboe_equity_pc_clean.csv:
+    date,calls,puts). Stops at the first failed request so a gap is never skipped; the next run resumes there."""
+    fp = os.path.join(DATA, 'macro/cboe_equity_pc_clean.csv')
+    have = {r[0]: r for r in csv.reader(open(fp)) if r and r[0][:2] in ('19', '20')}
+
+    def save():
+        w = csv.writer(open(fp, 'w', newline=''))
+        w.writerows(have[k] for k in sorted(have))
+
+    d = dt.date.fromisoformat(max(have)) + dt.timedelta(days=1)
+    added = 0
+    while d <= dt.date.today():
+        if d.weekday() < 5:
+            day = d.isoformat()
+            try:
+                v = cboe_pc_day(day)
+            except Exception as e:  # noqa: BLE001
+                log(f'  put/call: stopped at {day} ({e}); resumes there next run')
+                break
+            if v and v[0] > 0:
+                have[day] = [day, str(v[0]), str(v[1])]
+                added += 1
+                if VERBOSE:
+                    log(f'  put/call {day} {v[1] / v[0]:.2f}')
+                if added % 50 == 0:
+                    save()
+            time.sleep(0.5)
+        d += dt.timedelta(days=1)
+    save()
+    log(f'put/call (Cboe): +{added} days, latest {max(have)}')
 
 
 def update_naaim():
@@ -326,6 +354,42 @@ def update_naaim():
     log(f'NAAIM: +{len(set(have) - before)} weeks, latest {days[0]}')
 
 
+def update_gdpnow():
+    """Atlanta Fed GDPNow: every published nowcast since Aug 2011 (archive sheets) plus the current quarter's,
+    and BEA's advance-release dates (TrackRecord). Writes macro/gdpnow.csv (date,quarter,nowcast) and
+    macro/gdp_release.csv (quarter end,release date)."""
+    import pandas as pd
+    url = ('https://www.atlantafed.org/-/media/Project/Atlanta/FRBA/Documents/research-and-data/data/gdpnow/'
+           'GDPTrackingModelDataAndForecasts.xlsx')
+    x = pd.ExcelFile(io.BytesIO(get(url, as_json=False)))
+    fp = os.path.join(DATA, 'macro/gdpnow.csv')
+    have = {r[0]: r for r in csv.reader(open(fp)) if r and r[0][:2] == '20'} if os.path.exists(fp) else {}
+    n0 = len(have)
+    for sh in ('TrackingDeepArchives', 'TrackingArchives'):
+        d = pd.read_excel(x, sh)
+        for _, r in d.dropna(subset=['Forecast Date', 'GDP Nowcast']).iterrows():
+            day = pd.Timestamp(r['Forecast Date']).date().isoformat()
+            have[day] = [day, pd.Timestamp(r['Quarter being forecasted']).date().isoformat(), f"{float(r['GDP Nowcast']):.4f}"]
+    th = pd.read_excel(x, 'TrackingHistory', header=None)
+    title = ' '.join(str(v) for v in th.iloc[:3, 0].tolist())
+    q = __import__('re').search(r'(\d{4})q([1-4])', title)
+    row = th[th.iloc[:, 0].astype(str).str.strip() == 'GDP']
+    if q is None or row.empty:
+        raise RuntimeError('GDPNow TrackingHistory layout changed')
+    qe = pd.Timestamp(year=int(q[1]), month=3 * int(q[2]), day=1) + pd.offsets.MonthEnd(0)
+    for c in range(2, th.shape[1]):
+        dd, v = th.iloc[0, c], row.iloc[0, c]
+        if pd.notna(dd) and pd.notna(v):
+            day = pd.Timestamp(dd).date().isoformat()
+            have[day] = [day, qe.date().isoformat(), f'{float(v):.4f}']
+    w = csv.writer(open(fp, 'w', newline=''))
+    w.writerows(have[k] for k in sorted(have))
+    tr = pd.read_excel(x, 'TrackRecord').iloc[:, [0, 3]].dropna()
+    rel = sorted((pd.Timestamp(a).date().isoformat(), pd.Timestamp(b).date().isoformat()) for a, b in tr.itertuples(index=False))
+    csv.writer(open(os.path.join(DATA, 'macro/gdp_release.csv'), 'w', newline='')).writerows(rel)
+    log(f'GDPNow: +{len(have) - n0} nowcasts, latest {max(have)} ({have[max(have)][1]}: {float(have[max(have)][2]):.1f}%)')
+
+
 def fetch_all():
     if not os.environ.get('FMP_API_KEY'):
         sys.exit('Set FMP_API_KEY (environment or .env file).')
@@ -333,6 +397,10 @@ def fetch_all():
               lambda: econ('federalFunds', 'macro/ff.json'), lambda: econ('CPI', 'fund/cpi.json'),
               lambda: econ('unemploymentRate', 'macro/unrate.json'),
               lambda: econ('totalNonfarmPayroll', 'macro/payems.json'),
+              lambda: econ('initialClaims', 'macro/claims.json'),
+              lambda: econ('realGDP', 'macro/gdp.json'),
+              lambda: econ('industrialProductionTotalIndex', 'macro/indpro.json'),
+              update_gdpnow,
               update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call,
               update_naaim):
         try:

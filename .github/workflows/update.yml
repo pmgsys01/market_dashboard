@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history: each data file's last commit time is compared with the cache's
 
       - uses: actions/setup-python@v5
         with:
@@ -28,7 +30,8 @@ jobs:
 
       # update.py is incremental: it fetches only what is newer than data/.
       # The latest data/ is kept in the Actions cache rather than committed daily (~70 MB a day).
-      # If the cache is missing or older than what is committed, the committed data is used.
+      # Each cached file is used unless the repo's copy was committed after the cache was saved
+      # (e.g. a hand-edited or backfilled file), so committed changes to data/ always win.
       - name: Restore data from the last run
         uses: actions/cache/restore@v4
         with:
@@ -36,21 +39,31 @@ jobs:
           key: mh-data-${{ github.run_id }}
           restore-keys: mh-data-
 
-      - name: Use cached data if it is newer than the repo's
+      - name: Merge cached data with the repo's
         run: |
           python - <<'EOF'
-          import json, os, shutil
-          def last(p):
-              try:
-                  return max(r['date'] for r in json.load(open(os.path.join(p, 'out/history.json')))['rows'])
-              except Exception:
-                  return ''
-          repo, cache = last('data'), last('cached-data')
-          print('repo data through', repo or '-', '| cached data through', cache or '-')
-          if cache and cache >= repo:
-              shutil.rmtree('data')
-              shutil.copytree('cached-data', 'data')
-              print('using cached data')
+          import os, shutil, subprocess
+          stamp = os.path.join('cached-data', '.saved_at')
+          if not os.path.exists(stamp):
+              print('no cached data: starting from the committed data')
+              raise SystemExit
+          saved = int(open(stamp).read())
+          used, kept = 0, []
+          for root, _, files in os.walk('cached-data'):
+              for f in files:
+                  src = os.path.join(root, f)
+                  rel = os.path.relpath(src, 'cached-data')
+                  if rel == '.saved_at':
+                      continue
+                  dst = os.path.join('data', rel)
+                  t = subprocess.run(['git', 'log', '-1', '--format=%ct', '--', dst], capture_output=True, text=True).stdout.strip()
+                  if os.path.exists(dst) and t and int(t) > saved:
+                      kept.append(rel)
+                      continue
+                  os.makedirs(os.path.dirname(dst), exist_ok=True)
+                  shutil.copy2(src, dst)
+                  used += 1
+          print(f'used {used} cached files; kept the repo copy of {len(kept)} committed since the cache was saved: {kept}')
           EOF
 
       - name: Fetch new data and rebuild
@@ -78,7 +91,7 @@ jobs:
           echo "Deployed data through $asof" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save data for the next run
-        run: rm -rf cached-data data/work && cp -r data cached-data
+        run: rm -rf cached-data data/work && cp -r data cached-data && date +%s > cached-data/.saved_at
 
       - uses: actions/cache/save@v4
         with:

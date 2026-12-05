@@ -118,9 +118,11 @@
 <p class="mh-sub">The scale for each signal is printed under its name; readings past either end are held at 0 or 100. The small gray dot on each bar is where the score stood a month ago. Breadth, McClellan, up-volume and breadth-thrust signals are computed from each ETF's current holdings: SOXX's 30 from the iShares file of Nov 23, the Dow's 30 and 99 Nasdaq-100 stocks (Electronic Arts and Warner Bros. Discovery have stopped trading and are left out). SPY's and RSP's breadth signals use 492 of the 503 S&amp;P 500 members (11 on the list have no prices since earlier in 2026, mostly after mergers or ticker changes, and are left out), so their breadth readings match; only their trend and momentum, which use each ETF's own price, differ. RSP's equal-weight signal sits near neutral because RSP is itself equal-weighted, and SPY has no strength-against-SPY signal. The same holdings are used for every past day, so earlier index changes are not reflected: further back, breadth leans toward today's survivors and leaves out stocks that later fell out of the index, and stocks that listed later only count from their first trading day. The σ readings show how unusual a score is for that market: today's score minus its average over the past 252 trading days, divided by its standard deviation over the same window. Thrust σ is built in a standard way instead: each of the four raw thrust readings (5-day advance share, 5-day up-volume share, 5-day price change and the 10-day average of the advance share) is turned into standard deviations from its own history since Jan 2016, using only data up to that day; the four are averaged, and that average is standardized again against its own history. So ±1σ, ±2σ and ±3σ mean the same rarity on every tab and in both directions, whatever each signal's thresholds are. Beyond ±1σ is uncommon (the shaded band holds about two-thirds of days) and beyond ±2σ is rare. Scores start Jan 2, 1991, after a year of data to warm up the 200-day and 52-week measures. Before each ETF existed, its price is built from a stand-in's daily returns: the S&amp;P 500 index for SPY (before Jan 1993, price only, no dividends), the Dow for DIA (before 1998), the Nasdaq Composite for QQQ (before 1999; the Nasdaq-100 index isn't available on the current FMP plan), the Russell 2000 for IWM (before 2000), and the equal-weighted average of today's holdings for SOXX (before 2001) and RSP (before 2003). Those last two stand-ins include only companies that survived to today, so they overstate past returns. Going back further makes the survivor issue below larger: in the 1990s, breadth covers fewer stocks (for example only a handful of today's SOXX names), and it leaves out every company that failed or left the index since. RSP vs SPY, IWM vs SPY and both VIX signals are market-wide and the same on every tab.</p>
 <p class="mh-sub">Zweig's and Whaley's thresholds were set on the whole NYSE, roughly 3,000 stocks. With 30 to 135 stocks here, the readings swing harder and reach the thrust and capitulation levels more often, so treat them as a guide rather than an official signal. Left out: VIX term structure, because 3-month VIX data is not available on the current FMP plan; NYSE-wide advance/decline and the Bullish Percent Index, which need exchange-wide and point-and-figure data. The share of holdings with a rising 50-day average stands in for the Bullish Percent Index.</p>
 <p class="mh-sub"><b>Valuation panel.</b> Built from each holding's quarterly earnings and revenue (counted from the day they were filed) and its price before dividend adjustment. CAPE is total market value ÷ 10-year average inflation-adjusted earnings, shown for SPY, DIA and RSP; price-to-sales is shown for QQQ and SOXX, whose profits swing too much for earnings-based measures. The tooltip also shows trailing P/E and the earnings yield minus the 10-year Treasury yield (how much extra stocks earn over bonds; below zero is historically rich). Each comes with σ against its own history. RSP uses the equal-weighted average across stocks. Holdings that report in foreign currencies (TSMC, ASML, UMC, ASE, Coca-Cola Europacific) and about 50 recently listed or unavailable companies are left out. Like breadth, the 1990s figures use today's survivors, so early readings are less reliable. Valuation speaks to returns over the next 5–10 years, not the next few months.</p>
-<p class="mh-sub"><b>Macro panel.</b> The fed funds rate is the monthly average effective rate (the overnight rate the Fed steers), so a mid-month cut appears as a step at the start of that month. Gold is the daily COMEX gold futures settle, which tracks spot gold closely. CPI and PPI are shown as % change from a year earlier. PPI is final demand (today's headline PPI, from FRED) from Nov 2010 and finished goods before that, when final demand didn't exist. Unemployment and the monthly change in nonfarm jobs come from the jobs report. These monthly figures step in from about when they were released (the 15th of the next month for CPI and PPI, the first Friday of the next month for jobs), so the chart never shows a number before the market could see it; the tooltip names the month each figure describes. They are today's revised figures, not what was first reported. October 2025 was never published because of the government shutdown, so October 2026's CPI change is measured against the average of September and November 2025. All of it is the same on every tab.</p>
+<p class="mh-sub"><b>Macro panel.</b> The fed funds rate is the monthly average effective rate (the overnight rate the Fed steers), so a mid-month cut appears as a step at the start of that month. Gold is the daily COMEX gold futures settle, which tracks spot gold closely. CPI and PPI are shown as % change from a year earlier. PPI is final demand (today's headline PPI, from FRED) from Nov 2010 and finished goods before that, when final demand didn't exist. These monthly figures step in from about when they were released, the 15th of the next month, so the chart never shows a number before the market could see it; the tooltip names the month each figure describes. They are today's revised figures, not what was first reported. October 2025 was never published because of the government shutdown, so October 2026's CPI change is measured against the average of September and November 2025. All of it is the same on every tab.</p>
+<p class="mh-sub"><b>Labor market (coincident to lagging) panel.</b> Jobs are half of the Fed's dual mandate and the main source of household income. Top: the unemployment rate, with nonfarm payrolls as bars, the monthly change in jobs averaged over the last 3 months to smooth out single-month noise; both come from the jobs report and step in on the first Friday of the next month. Bottom: the Sahm Rule indicator, the 3-month average unemployment rate minus its lowest 3-month average over the previous 12 months; a reading of 0.50 or more (the shaded zone above the dashed line) has marked the start of every US recession since 1970, though it fired in Aug 2024 without one. It is computed here from today's revised unemployment rates, so it can differ slightly from the Fed's real-time version. Initial jobless claims are new filings for unemployment benefits, weekly and seasonally adjusted, shown as a 4-week average from the Thursday each week is released; because they are weekly they turn earliest, which makes them the leading part of the panel. The Sahm scale stops at 3 points and the claims scale at the 99th percentile, so 2020 is clipped; the tooltip shows the true values. Payrolls and unemployment are core inputs the NBER uses to date recessions. All of it is the same on every tab.</p>
+<p class="mh-sub"><b>Output and growth (coincident) panel.</b> The most direct read on whether the economy is expanding. Real GDP growth is the change from the previous quarter at an annual rate, BEA's headline figure, shown from the day of BEA's first (advance) estimate, about four weeks after the quarter ends (later in 2025–26, when the shutdown delayed releases); like the other macro figures it is today's revised number, not what was first reported. GDPNow is the Atlanta Fed's running estimate of the current quarter's GDP growth, built from the data released so far; each value is shown from the day it was published, from Aug 2011, when the model starts. Industrial production is the Federal Reserve's index of factory, mining and utility output, shown as % change from a year earlier from about the 17th of the next month; it is one of the measures the NBER uses to date recessions, and a fall below zero has accompanied most of them. The scale is set by the 1st–99th percentile of readings, so 2020's extreme quarters are clipped at the edge; the tooltip shows the true values.</p>
 <p class="mh-sub"><b>Positioning panel.</b> Three public gauges of how much risk investors are carrying, standing in for the hedge-fund leverage data that prime brokers share only with clients. Margin debt is the money investors have borrowed against stocks at US brokerages (FINRA), shown as % change from a year earlier; it starts in 1997 and appears from about the 20th of the next month, when FINRA publishes. Hedge funds' net S&amp;P futures is the CFTC's "leveraged funds" group in E-mini S&amp;P 500 futures, long minus short as % of all open contracts; it starts in mid-2006, is measured each Tuesday and appears from that Friday's release. It is often negative because many hedge funds short futures to hedge stocks they own, so watch its swings rather than its sign.</p>
-<p class="mh-sub"><b>Sentiment panel.</b> The put/call ratio is put option volume ÷ call option volume, averaged over 5 days: high readings mean traders are paying up for protection (fear, often near lows), low readings mean they are chasing upside (greed). Nov 2006 to Oct 2019 is Cboe's equity-option ratio from its free archive; the last 12 months are the put/call reading behind CNN's Fear &amp; Greed index; there is no free daily source for the years in between, so the line has a gap. The two segments may not be built the same way (CNN's runs higher, around 0.75 against about 0.64 for Cboe's), so compare each segment with itself rather than across the gap. The NAAIM Exposure Index is a weekly survey of active managers' stock exposure (0 = none, 100 = fully invested, up to 200 = leveraged); the free public table only goes back to Feb 2024 and runs about three months behind, and the full history needs a NAAIM subscription. The margin debt history is FINRA's own file as republished by thetrading.tools, with the latest year checked against finra.org.</p>
+<p class="mh-sub"><b>Sentiment panel.</b> The put/call ratio is put option volume ÷ call option volume, averaged over 5 days: high readings mean traders are paying up for protection (fear, often near lows), low readings mean they are chasing upside (greed). It is Cboe's equity-option ratio from Nov 2006 on: Cboe's free archive through Oct 2019, then its daily market statistics, the same series. The NAAIM Exposure Index is a weekly survey of active managers' stock exposure (0 = none, 100 = fully invested, up to 200 = leveraged); the free public table only goes back to Feb 2024 and runs about three months behind, and the full history needs a NAAIM subscription. The margin debt history is FINRA's own file as republished by thetrading.tools, with the latest year checked against finra.org.</p>
 </details>
 </div>
 
@@ -407,7 +409,7 @@ dash.draw('hist', (el) => {
   if (!mhState(el, h.status, 'the price and score history')) return;
   const v = window.mhView;
   const parse = d3.utcParse('%Y-%m-%d');
-  const all = h.data.filter((r) => r.view === v).map((r) => ({ d: parse(r.date), price: +r.price, ff: r.ff == null ? null : +r.ff, gold: r.gold == null ? null : +r.gold, cpiY: r.cpiY == null ? null : +r.cpiY, ppiY: r.ppiY == null ? null : +r.ppiY, unr: r.unr == null ? null : +r.unr, jobs: r.jobs == null ? null : +r.jobs, cpiM: r.cpiYM, jobsM: r.jobsM, mdY: r.mdY == null ? null : +r.mdY, mdB: r.mdB, mdM: r.mdM, lev: r.lev == null ? null : +r.lev, levD: r.levD, naaim: r.naaim == null ? null : +r.naaim, pcr: r.pcr == null ? null : +r.pcr, pcrS: r.pcrS, val: { pe: r.pe, cape: r.cape, ps: r.ps, gap: r.eyGap, zpe: r.z_pe, zcape: r.z_cape, zps: r.z_ps, zgap: r.z_eyGap, pcape: r.p_cape, pps: r.p_ps, ppe: r.p_pe, pgap: r.p_eyGap }, fund: { Hold: r.fundHold == null ? null : +r.fundHold, Sig: r.fundSig1Y == null ? null : +r.fundSig1Y, H3: r.fund3M == null ? null : +r.fund3M, H12: r.fund12M == null ? null : +r.fund12M }, zw: r.zweig == null ? null : +r.zweig, wa: r.wadt == null ? null : +r.wadt, Overall: +r.Overall, Trend: +r.Trend, Breadth: +r.Breadth, Momentum: +r.Momentum, Thrust: +r.Thrust, z: { Overall: r.zOverall, Trend: r.zTrend, Breadth: r.zBreadth, Momentum: r.zMomentum, Thrust: r.zThrust } })).sort((a, b) => a.d - b.d);
+  const all = h.data.filter((r) => r.view === v).map((r) => ({ d: parse(r.date), price: +r.price, ff: r.ff == null ? null : +r.ff, gold: r.gold == null ? null : +r.gold, cpiY: r.cpiY == null ? null : +r.cpiY, ppiY: r.ppiY == null ? null : +r.ppiY, unr: r.unr == null ? null : +r.unr, unrM: r.unrM, jobs3: r.jobs3 == null ? null : +r.jobs3, jobs3M: r.jobs3M, sahm: r.sahm == null ? null : +r.sahm, sahmM: r.sahmM, claims4: r.claims4 == null ? null : +r.claims4, claims4M: r.claims4M, gdpQ: r.gdpQ == null ? null : +r.gdpQ, gdpQM: r.gdpQM, gnow: r.gnow == null ? null : +r.gnow, gnowM: r.gnowM, ipY: r.ipY == null ? null : +r.ipY, ipYM: r.ipYM, cpiM: r.cpiYM, mdY: r.mdY == null ? null : +r.mdY, mdB: r.mdB, mdM: r.mdM, lev: r.lev == null ? null : +r.lev, levD: r.levD, naaim: r.naaim == null ? null : +r.naaim, pcr: r.pcr == null ? null : +r.pcr, pcrS: r.pcrS, val: { pe: r.pe, cape: r.cape, ps: r.ps, gap: r.eyGap, zpe: r.z_pe, zcape: r.z_cape, zps: r.z_ps, zgap: r.z_eyGap, pcape: r.p_cape, pps: r.p_ps, ppe: r.p_pe, pgap: r.p_eyGap }, fund: { Hold: r.fundHold == null ? null : +r.fundHold, Sig: r.fundSig1Y == null ? null : +r.fundSig1Y, H3: r.fund3M == null ? null : +r.fund3M, H12: r.fund12M == null ? null : +r.fund12M }, zw: r.zweig == null ? null : +r.zweig, wa: r.wadt == null ? null : +r.wadt, Overall: +r.Overall, Trend: +r.Trend, Breadth: +r.Breadth, Momentum: +r.Momentum, Thrust: +r.Thrust, z: { Overall: r.zOverall, Trend: r.zTrend, Breadth: r.zBreadth, Momentum: r.zMomentum, Thrust: r.zThrust } })).sort((a, b) => a.d - b.d);
   const n = Math.min(window.mhRange || 63, all.length);
   const maxOff = Math.max(0, all.length - n);
   window.mhOff = Math.max(0, Math.min(window.mhOff || 0, maxOff));
@@ -431,7 +433,7 @@ dash.draw('hist', (el) => {
   if (maxOff > 0) nav.append(mhEl('span', null, window.mhOff > 0 ? 'Drag to scroll · double-click to jump to the latest' : 'Drag the chart right to see earlier dates'));
   el.append(nav);
   window.mhPanHidden = window.mhPanHidden || {};
-  const PANELS = [['P', 'Price', 150], ['V', 'Valuation', 110], ['M', 'Fed funds & gold', 110], ['C', 'CPI & PPI', 100], ['U', 'Jobs', 100], ['L', 'Margin debt', 110], ['N', 'Sentiment', 110], ['S', 'Scores', 180], ['Z', 'σ', 150]];
+  const PANELS = [['P', 'Price', 150], ['V', 'Valuation', 110], ['M', 'Fed funds & gold', 110], ['C', 'CPI & PPI', 100], ['U', 'Labor market (coincident to lagging)', 230], ['O', 'Output and growth (coincident)', 120], ['L', 'Margin debt', 110], ['N', 'Sentiment', 110], ['S', 'Scores', 180], ['Z', 'σ', 150]];
   {
     const pb = mhEl('div', 'mh-rngs'); pb.style.cssText = 'flex-wrap:wrap;margin:2px 0 8px';
     pb.setAttribute('role', 'group'); pb.setAttribute('aria-label', 'Show or hide chart panels');
@@ -454,7 +456,7 @@ dash.draw('hist', (el) => {
   const m = { l: lw, r: 46 };
   const LY = {};
   { let t = 18, k = 0; PANELS.forEach((p) => { if (window.mhPanHidden[p[0]]) { LY[p[0]] = { t: 20000 + 400 * k++, h: p[2], off: true }; return; } if (p[0] === 'Z' && t > 18) t += 4; LY[p[0]] = { t, h: p[2] }; t += p[2] + 30; }); }
-  const P = LY.P, V = LY.V, M = LY.M, C = LY.C, U = LY.U, L = LY.L, N = LY.N, S = LY.S, Z = LY.Z;
+  const P = LY.P, V = LY.V, M = LY.M, C = LY.C, U = LY.U, O = LY.O, L = LY.L, N = LY.N, S = LY.S, Z = LY.Z;
   const visP = PANELS.map((p) => LY[p[0]]).filter((q) => !q.off);
   const T0 = visP[0].t, B = visP[visP.length - 1].t + visP[visP.length - 1].h, H = B + 26;
   el.style.minHeight = (H + 110) + 'px';
@@ -537,16 +539,21 @@ dash.draw('hist', (el) => {
     lab(C, [['CPI inflation', CPC], ['  ·  '], ['PPI inflation (dashed)', PPC], ['  · % change from a year earlier']]);
     const cv = rows.flatMap((r) => [r.cpiY, r.ppiY]).filter((q) => q != null);
     if (cv.length) { const yC = pctAxis(C, cv, 'mhYC'); stepLine(yC, 'ppiY', PPC, 1.5, '4 2'); stepLine(yC, 'cpiY', CPC, 2, null); } else noData(C, 'No inflation data for this period');
-    // 3. Unemployment + monthly job change
-    lab(U, [['Unemployment rate (%, left)', UNC], ['  ·  '], ['Monthly change in nonfarm jobs (thousands, right): bars', 'var(--color-ok)']]);
-    const jv = rows.map((r) => r.jobs).filter((q) => q != null);
+    // 3. Labor market (coincident to lagging): two bands in one panel.
+    //    Top: unemployment rate (left) with nonfarm payrolls, 3-month average change (right, bars).
+    //    Bottom: Sahm Rule indicator (left, 0.50 = recession signal) with initial claims, 4-week average (right).
+    window.mhYS2 = null; window.mhYCL = null;
+    const U1 = { t: U.t, h: 100 }, U2 = { t: U.t + 130, h: 100 };
+    const SHC = '#e03131', CLC = '#f59f00';
+    lab(U1, [['Labor market (coincident to lagging) · '], ['Unemployment rate (%, left)', UNC], [' · '], ['Payrolls, 3-month avg change (thousands, right): bars', 'var(--color-ok)']]);
+    const jv = rows.map((r) => r.jobs3).filter((q) => q != null);
     if (jv.length) {
       const absS = jv.map(Math.abs).sort(d3.ascending);
       const a = Math.max(100, (d3.quantile(absS, 0.98) || 100) * 1.15);
-      const yJ = d3.scaleLinear().domain([-a, a]).nice(2).range([U.t + U.h, U.t]).clamp(true);
+      const yJ = d3.scaleLinear().domain([-a, a]).nice(2).range([U1.t + U1.h, U1.t]).clamp(true);
       window.mhYJ = yJ;
       svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yJ).tickValues([yJ.domain()[0], 0, yJ.domain()[1]]).tickFormat((t) => (t > 0 ? '+' : '') + d3.format(',')(t) + 'K').tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
-      const ar = (f) => d3.area().curve(d3.curveStepAfter).defined((r) => r.jobs != null).x((r) => x(r.d)).y0(yJ(0)).y1((r) => yJ(f(r.jobs)));
+      const ar = (f) => d3.area().curve(d3.curveStepAfter).defined((r) => r.jobs3 != null).x((r) => x(r.d)).y0(yJ(0)).y1((r) => yJ(f(r.jobs3)));
       svg.append('path').datum(rows).style('fill', 'var(--color-ok)').style('opacity', 0.45).attr('d', ar((j) => Math.max(0, j)));
       svg.append('path').datum(rows).style('fill', 'var(--color-bad)').style('opacity', 0.45).attr('d', ar((j) => Math.min(0, j)));
       svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yJ(0)).attr('y2', yJ(0)).style('stroke', 'var(--cds-chart-axis)').style('stroke-dasharray', '2 3');
@@ -554,12 +561,53 @@ dash.draw('hist', (el) => {
     const uv = rows.map((r) => r.unr).filter((q) => q != null);
     if (uv.length) {
       const ulo = d3.min(uv), uhi = d3.max(uv), up = Math.max(0.3, (uhi - ulo) * 0.1);
-      const yU = d3.scaleLinear().domain([Math.max(0, ulo - up), uhi + up]).nice(3).range([U.t + U.h, U.t]);
+      const yU = d3.scaleLinear().domain([Math.max(0, ulo - up), uhi + up]).nice(3).range([U1.t + U1.h, U1.t]);
       window.mhYU = yU;
       svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yU).ticks(3).tickFormat((t) => t + '%').tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
       stepLine(yU, 'unr', UNC, 2, null);
     }
-    if (!jv.length && !uv.length) noData(U, 'No jobs data for this period');
+    if (!jv.length && !uv.length) noData(U1, 'No jobs data for this period');
+    lab(U2, [['Sahm Rule (points, left; 0.50 = recession signal)', SHC], [' · '], ['Initial jobless claims, 4-week avg (thousands, right; leading)', CLC]]);
+    const sv = rows.map((r) => r.sahm).filter((q) => q != null);
+    if (sv.length) {
+      // 2020 reached 9 points: cap the scale so the 0.50 line stays readable (the tooltip shows true values)
+      const shi = Math.max(1, Math.min(3, d3.max(sv))), slo = Math.min(0, d3.min(sv));
+      const yS2 = d3.scaleLinear().domain([slo, shi + 0.1]).nice(3).range([U2.t + U2.h, U2.t]).clamp(true);
+      window.mhYS2 = yS2;
+      svg.append('g').selectAll('line').data(yS2.ticks(3)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yS2).attr('y2', yS2).style('stroke', 'var(--cds-chart-grid)');
+      svg.append('rect').attr('x', m.l).attr('width', W - m.l - m.r).attr('y', yS2(shi + 0.1)).attr('height', Math.max(0, yS2(0.5) - yS2(shi + 0.1))).style('fill', SHC).style('opacity', 0.06);
+      svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yS2(0.5)).attr('y2', yS2(0.5)).style('stroke', SHC).style('stroke-dasharray', '4 3').style('opacity', 0.8);
+      svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yS2).ticks(3).tickFormat(d3.format('.1f')).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+      stepLine(yS2, 'sahm', SHC, 2, null);
+    }
+    const clv = rows.map((r) => r.claims4).filter((q) => q != null).sort(d3.ascending);
+    if (clv.length) {
+      // 2020's spike (about 5 million a week) is clipped at the 99th percentile
+      const chi = d3.quantile(clv, 0.99), clo = clv[0], cp = (chi - clo) * 0.1;
+      const yCL = d3.scaleLinear().domain([Math.max(0, clo - cp), chi + cp]).nice(3).range([U2.t + U2.h, U2.t]).clamp(true);
+      window.mhYCL = yCL;
+      svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yCL).ticks(3).tickFormat((t) => d3.format(',')(t) + 'K').tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
+      svg.append('path').datum(rows).attr('fill', 'none').style('stroke', CLC).attr('stroke-width', 1.5).attr('d', d3.line().curve(d3.curveStepAfter).defined((r) => r.claims4 != null).x((r) => x(r.d)).y((r) => yCL(r.claims4)));
+    }
+    if (!sv.length && !clv.length) noData(U2, 'No Sahm Rule or claims data for this period');
+    // 3b. Output and growth (coincident): real GDP q/q annualized, GDPNow, industrial production y/y
+    window.mhYO = null;
+    {
+      const GDC = '#3b5bdb', GNC = '#748ffc', IPC = '#0b7285';
+      lab(O, [['Output and growth (coincident) · '], ['Real GDP growth (% q/q, annual rate)', GDC], [' · '], ['GDPNow estimate (dashed)', GNC], [' · '], ['Industrial production (% y/y)', IPC]]);
+      const ov = rows.flatMap((r) => [r.gdpQ, r.gnow, r.ipY]).filter((q) => q != null).sort(d3.ascending);
+      if (ov.length) {
+        // 2020's swings (GDP −28% and +35%) would flatten everything else: scale to the 1st–99th percentile and clip
+        const lo0 = Math.min(0, d3.quantile(ov, 0.01)), hi0 = Math.max(1, d3.quantile(ov, 0.99)), pd0 = (hi0 - lo0) * 0.08;
+        const yO = d3.scaleLinear().domain([lo0 - pd0, hi0 + pd0]).nice(4).range([O.t + O.h, O.t]).clamp(true);
+        window.mhYO = yO;
+        svg.append('g').selectAll('line').data(yO.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yO).attr('y2', yO).style('stroke', (t) => t === 0 ? 'var(--cds-chart-axis)' : 'var(--cds-chart-grid)');
+        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yO).ticks(4).tickFormat((t) => t + '%').tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+        stepLine(yO, 'ipY', IPC, 1.75, null);
+        stepLine(yO, 'gnow', GNC, 1.5, '4 2');
+        stepLine(yO, 'gdpQ', GDC, 2, null);
+      } else noData(O, 'No output data for this period');
+    }
     // 4. Positioning: FINRA margin debt y/y, CFTC leveraged funds net % of OI (left, %), NAAIM exposure (right)
     window.mhYL = null; window.mhYN = null;
     {
@@ -591,7 +639,7 @@ dash.draw('hist', (el) => {
         svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yN).ticks(3).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
         stepLine(yN, 'naaim', NAC, 1.75, '4 2');
       }
-      if (!pv.length && !nv.length) noData(N, 'No sentiment data for this period (put/call: Nov 2006–Oct 2019 and the last 12 months; NAAIM: Feb 2024 on)');
+      if (!pv.length && !nv.length) noData(N, 'No sentiment data for this period (put/call: Nov 2006 on; NAAIM: Feb 2024 on)');
     }
     if (gv.length) {
       const gmin = d3.min(gv), gmax = d3.max(gv), gp = (gmax - gmin) * 0.08 || gmax * 0.02 || 1;
@@ -628,7 +676,9 @@ dash.draw('hist', (el) => {
     if (py >= V.t && py <= V.t + V.h && window.mhYV) return VK.f(window.mhYV.invert(py));
     if (py >= L.t && py <= L.t + L.h && window.mhYL) return (window.mhYL.invert(py) > 0 ? '+' : '') + window.mhYL.invert(py).toFixed(1) + '%';
     if (py >= N.t && py <= N.t + N.h && (window.mhYP || window.mhYN)) return [window.mhYP ? 'Put/call ' + window.mhYP.invert(py).toFixed(2) : null, window.mhYN ? 'NAAIM ' + Math.round(window.mhYN.invert(py)) : null].filter(Boolean).join(' · ');
-    if (py >= U.t && py <= U.t + U.h && (window.mhYU || window.mhYJ)) { const j = window.mhYJ ? Math.round(window.mhYJ.invert(py)) : null; return [window.mhYU ? 'Unemployment ' + window.mhYU.invert(py).toFixed(1) + '%' : null, j == null ? null : 'Jobs ' + (j > 0 ? '+' : '') + d3.format(',')(j) + 'K'].filter(Boolean).join(' · '); }
+    if (py >= U.t && py <= U.t + 100 && (window.mhYU || window.mhYJ)) { const j = window.mhYJ ? Math.round(window.mhYJ.invert(py)) : null; return [window.mhYU ? 'Unemployment ' + window.mhYU.invert(py).toFixed(1) + '%' : null, j == null ? null : 'Payrolls ' + (j > 0 ? '+' : '') + d3.format(',')(j) + 'K'].filter(Boolean).join(' · '); }
+    if (py >= U.t + 130 && py <= U.t + 230 && (window.mhYS2 || window.mhYCL)) return [window.mhYS2 ? 'Sahm ' + window.mhYS2.invert(py).toFixed(2) : null, window.mhYCL ? 'Claims ' + d3.format(',.0f')(window.mhYCL.invert(py)) + 'K' : null].filter(Boolean).join(' · ');
+    if (py >= O.t && py <= O.t + O.h && window.mhYO) return (window.mhYO.invert(py) > 0 ? '+' : '') + window.mhYO.invert(py).toFixed(1) + '%';
     if (py >= C.t && py <= C.t + C.h && window.mhYC) return (window.mhYC.invert(py) > 0 ? '+' : '') + window.mhYC.invert(py).toFixed(1) + '% y/y';
     if (py >= M.t && py <= M.t + M.h && (window.mhYFF || window.mhYG)) return [window.mhYFF ? 'Fed funds ' + window.mhYFF.invert(py).toFixed(2) + '%' : null, window.mhYG ? 'Gold $' + d3.format(',.0f')(window.mhYG.invert(py)) : null].filter(Boolean).join(' · ');
     if (py >= S.t && py <= S.t + S.h) return 'Score ' + Math.round(yS.invert(py));
@@ -672,7 +722,11 @@ dash.draw('hist', (el) => {
         const l3 = mhEl('div'); const b1 = mhEl('span', null, '■ '); b1.style.color = '#e64980'; const b2 = mhEl('span', null, '  ■ '); b2.style.color = '#9775fa';
         l3.append(b1, 'CPI ' + pc(r.cpiY) + mon(r.cpiM), b2, 'PPI ' + pc(r.ppiY)); pl.append(l3);
         const l4 = mhEl('div'); const b3 = mhEl('span', null, '■ '); b3.style.color = '#4dabf7'; const b4 = mhEl('span', null, '  ■ '); b4.style.color = 'var(--color-ok)';
-        l4.append(b3, 'Unemployment ' + (r.unr == null ? '—' : (+r.unr).toFixed(1) + '%'), b4, 'Jobs ' + (r.jobs == null ? '—' : (r.jobs > 0 ? '+' : '') + d3.format(',')(r.jobs) + 'K') + mon(r.jobsM)); pl.append(l4);
+        l4.append(b3, 'Unemployment ' + (r.unr == null ? '—' : (+r.unr).toFixed(1) + '%') + mon(r.unrM), b4, 'Payrolls ' + (r.jobs3 == null ? '—' : (r.jobs3 > 0 ? '+' : '') + d3.format(',')(r.jobs3) + 'K/mo, 3-mo avg') + mon(r.jobs3M)); pl.append(l4);
+        if (r.sahm != null || r.claims4 != null) { const l4b = mhEl('div'); const b5 = mhEl('span', null, '■ '); b5.style.color = '#e03131'; const b6 = mhEl('span', null, '  ■ '); b6.style.color = '#f59f00';
+          l4b.append(b5, 'Sahm ' + (r.sahm == null ? '—' : (+r.sahm).toFixed(2) + (r.sahm >= 0.5 ? ' (signal)' : '')), b6, 'Claims ' + (r.claims4 == null ? '—' : d3.format(',.0f')(r.claims4) + 'K, 4-wk avg' + (r.claims4M ? ' (wk of ' + d3.utcFormat('%b %-d')(d3.utcParse('%Y-%m-%d')(r.claims4M)) + ')' : ''))); pl.append(l4b); }
+        if (r.gdpQ != null || r.gnow != null || r.ipY != null) { const lo = mhEl('div'); const g1 = mhEl('span', null, '■ '); g1.style.color = '#3b5bdb'; const g2 = mhEl('span', null, '  ■ '); g2.style.color = '#748ffc'; const g3 = mhEl('span', null, '  ■ '); g3.style.color = '#0b7285';
+          lo.append(g1, 'GDP ' + pc(r.gdpQ) + (r.gdpQM ? ' (' + r.gdpQM + ')' : ''), g2, 'GDPNow ' + pc(r.gnow) + (r.gnowM ? ' (' + r.gnowM + ')' : ''), g3, 'Ind. prod. ' + pc(r.ipY) + ' y/y' + mon(r.ipYM)); pl.append(lo); }
         if (r.mdY != null || r.lev != null || r.naaim != null) { const l5 = mhEl('div'); const c1 = mhEl('span', null, '■ '); c1.style.color = '#f76707'; const c2 = mhEl('span', null, '  ■ '); c2.style.color = '#7048e8'; const c3 = mhEl('span', null, '  ■ '); c3.style.color = '#12b886';
           l5.append(c1, 'Margin debt ' + (r.mdY == null ? '—' : '$' + d3.format(',')(r.mdB) + 'B, ' + pc(r.mdY) + ' y/y' + mon(r.mdM)), c2, 'HF futures ' + pc(r.lev) + ' of OI' + (r.levD ? ' (as of ' + d3.utcFormat('%b %-d')(d3.utcParse('%Y-%m-%d')(r.levD)) + ')' : '')); pl.append(l5); }
         if (r.pcr != null || r.naaim != null) { const l6 = mhEl('div'); const e1 = mhEl('span', null, '■ '); e1.style.color = '#e8590c'; const e2 = mhEl('span', null, '  ■ '); e2.style.color = '#12b886';

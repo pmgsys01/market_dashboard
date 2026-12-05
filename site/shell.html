@@ -45,7 +45,7 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
   const load = async (name) => {
     for (const b of BASES) {
       try {
-        const r = await fetch(b + name + '.json');
+        const r = await fetch(b + name + '.json', { cache: 'no-cache' });   // revalidate: data changes every weekday
         if (!r.ok) continue;
         const j = await r.json();
         return Array.isArray(j) ? j : j.rows;
