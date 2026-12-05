@@ -210,10 +210,10 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
 <summary>How the signals are built, and what is left out</summary>
 <p class="mh-sub">The scale for each signal is printed under its name; readings past either end are held at 0 or 100. The small gray dot on each bar is where the score stood a month ago. Breadth, McClellan, up-volume and breadth-thrust signals are computed from each ETF's current holdings: SOXX's 30 from the iShares file of Nov 23, the Dow's 30 and 99 Nasdaq-100 stocks (Electronic Arts and Warner Bros. Discovery have stopped trading and are left out). SPY's and RSP's breadth signals use 492 of the 503 S&amp;P 500 members (11 on the list have no prices since earlier in 2026, mostly after mergers or ticker changes, and are left out), so their breadth readings match; only their trend and momentum, which use each ETF's own price, differ. RSP's equal-weight signal sits near neutral because RSP is itself equal-weighted, and SPY has no strength-against-SPY signal. The same holdings are used for every past day, so earlier index changes are not reflected: further back, breadth leans toward today's survivors and leaves out stocks that later fell out of the index, and stocks that listed later only count from their first trading day. The σ readings show how unusual a score is for that market: today's score minus its average over the past 252 trading days, divided by its standard deviation over the same window. Thrust σ is built in a standard way instead: each of the four raw thrust readings (5-day advance share, 5-day up-volume share, 5-day price change and the 10-day average of the advance share) is turned into standard deviations from its own history since Jan 2016, using only data up to that day; the four are averaged, and that average is standardized again against its own history. So ±1σ, ±2σ and ±3σ mean the same rarity on every tab and in both directions, whatever each signal's thresholds are. Beyond ±1σ is uncommon (the shaded band holds about two-thirds of days) and beyond ±2σ is rare. Scores start Jan 2, 1991, after a year of data to warm up the 200-day and 52-week measures. Before each ETF existed, its price is built from a stand-in's daily returns: the S&amp;P 500 index for SPY (before Jan 1993, price only, no dividends), the Dow for DIA (before 1998), the Nasdaq Composite for QQQ (before 1999; the Nasdaq-100 index isn't available on the current FMP plan), the Russell 2000 for IWM (before 2000), and the equal-weighted average of today's holdings for SOXX (before 2001) and RSP (before 2003). Those last two stand-ins include only companies that survived to today, so they overstate past returns. Going back further makes the survivor issue below larger: in the 1990s, breadth covers fewer stocks (for example only a handful of today's SOXX names), and it leaves out every company that failed or left the index since. RSP vs SPY, IWM vs SPY and the two volatility signals are market-wide and the same on every tab, except QQQ: its volatility signals use VXN, Cboe's Nasdaq-100 volatility index, from Sep 2009 (the VIX before that), scored 35+ → 0 and 15 → 100, the VXN levels at the same points in its history as the VIX's 30 and 12. SOXX uses the VIX: there is no free semiconductor volatility index, and the VIX tracks SOXX's daily moves about as closely as VXN does.</p>
 <p class="mh-sub">Zweig's and Whaley's thresholds were set on the whole NYSE, roughly 3,000 stocks. With 30 to 135 stocks here, the readings swing harder and reach the thrust and capitulation levels more often, so treat them as a guide rather than an official signal. Left out: VIX term structure, because 3-month VIX data is not available on the current FMP plan; NYSE-wide advance/decline and the Bullish Percent Index, which need exchange-wide and point-and-figure data. The share of holdings with a rising 50-day average stands in for the Bullish Percent Index.</p>
-<p class="mh-sub"><b>Valuation panel.</b> Built from each holding's quarterly earnings and revenue (counted from the day they were filed) and its price before dividend adjustment. CAPE is total market value ÷ 10-year average inflation-adjusted earnings, shown for SPY, DIA and RSP; price-to-sales is shown for QQQ and SOXX, whose profits swing too much for earnings-based measures. The tooltip also shows trailing P/E and the earnings yield minus the 10-year Treasury yield (how much extra stocks earn over bonds; below zero is historically rich). Each comes with σ against its own history. RSP uses the equal-weighted average across stocks. Holdings that report in foreign currencies (TSMC, ASML, UMC, ASE, Coca-Cola Europacific) and about 50 recently listed or unavailable companies are left out. Like breadth, the 1990s figures use today's survivors, so early readings are less reliable. Valuation speaks to returns over the next 5–10 years, not the next few months.</p>
-<p class="mh-sub"><b>Macro panel.</b> The fed funds rate is the monthly average effective rate (the overnight rate the Fed steers), so a mid-month cut appears as a step at the start of that month. Gold is the daily COMEX gold futures settle, which tracks spot gold closely. CPI and PPI are shown as % change from a year earlier. PPI is final demand (today's headline PPI, from FRED) from Nov 2010 and finished goods before that, when final demand didn't exist. These monthly figures step in from about when they were released, the 15th of the next month, so the chart never shows a number before the market could see it; the tooltip names the month each figure describes. They are today's revised figures, not what was first reported. October 2025 was never published because of the government shutdown, so October 2026's CPI change is measured against the average of September and November 2025. All of it is the same on every tab.</p>
-<p class="mh-sub"><b>Labor market (coincident to lagging) panel.</b> Jobs are half of the Fed's dual mandate and the main source of household income. Top: the unemployment rate, with nonfarm payrolls as bars, the monthly change in jobs averaged over the last 3 months to smooth out single-month noise; both come from the jobs report and step in on the first Friday of the next month. Bottom: the Sahm Rule indicator, the 3-month average unemployment rate minus its lowest 3-month average over the previous 12 months; a reading of 0.50 or more (the shaded zone above the dashed line) has marked the start of every US recession since 1970, though it fired in Aug 2024 without one. It is computed here from today's revised unemployment rates, so it can differ slightly from the Fed's real-time version. Initial jobless claims are new filings for unemployment benefits, weekly and seasonally adjusted, shown as a 4-week average from the Thursday each week is released; because they are weekly they turn earliest, which makes them the leading part of the panel. The Sahm scale stops at 3 points and the claims scale at the 99th percentile, so 2020 is clipped; the tooltip shows the true values. Payrolls and unemployment are core inputs the NBER uses to date recessions. All of it is the same on every tab.</p>
-<p class="mh-sub"><b>Output and growth (coincident) panel.</b> The most direct read on whether the economy is expanding. Real GDP growth is the change from the previous quarter at an annual rate, BEA's headline figure, shown from the day of BEA's first (advance) estimate, about four weeks after the quarter ends (later in 2025–26, when the shutdown delayed releases); like the other macro figures it is today's revised number, not what was first reported. GDPNow is the Atlanta Fed's running estimate of the current quarter's GDP growth, built from the data released so far; each value is shown from the day it was published, from Aug 2011, when the model starts. Industrial production is the Federal Reserve's index of factory, mining and utility output, shown as % change from a year earlier from about the 17th of the next month; it is one of the measures the NBER uses to date recessions, and a fall below zero has accompanied most of them. The scale is set by the 1st–99th percentile of readings, so 2020's extreme quarters are clipped at the edge; the tooltip shows the true values.</p>
+<p class="mh-sub"><b>Valuation panel.</b> Built from each holding's quarterly earnings and revenue (counted from the day they were filed) and its price before dividend adjustment. CAPE is total market value ÷ 10-year average inflation-adjusted earnings, shown for SPY, DIA and RSP; price-to-sales is shown for QQQ and SOXX, whose profits swing too much for earnings-based measures. The readings line above the panel also shows trailing P/E and the earnings yield minus the 10-year Treasury yield (how much extra stocks earn over bonds; below zero is historically rich). Each comes with σ against its own history. RSP uses the equal-weighted average across stocks. Holdings that report in foreign currencies (TSMC, ASML, UMC, ASE, Coca-Cola Europacific) and about 50 recently listed or unavailable companies are left out. Like breadth, the 1990s figures use today's survivors, so early readings are less reliable. Valuation speaks to returns over the next 5–10 years, not the next few months.</p>
+<p class="mh-sub"><b>Macro panel.</b> The fed funds rate is the monthly average effective rate (the overnight rate the Fed steers), so a mid-month cut appears as a step at the start of that month. Gold is the daily COMEX gold futures settle, which tracks spot gold closely. CPI and PPI are shown as % change from a year earlier. PPI is final demand (today's headline PPI, from FRED) from Nov 2010 and finished goods before that, when final demand didn't exist. These monthly figures step in from about when they were released, the 15th of the next month, so the chart never shows a number before the market could see it; the readings line above each panel names the month each figure describes. They are today's revised figures, not what was first reported. October 2025 was never published because of the government shutdown, so October 2026's CPI change is measured against the average of September and November 2025. All of it is the same on every tab.</p>
+<p class="mh-sub"><b>Labor market (coincident to lagging) panel.</b> Jobs are half of the Fed's dual mandate and the main source of household income. Top: the unemployment rate, with nonfarm payrolls as bars, the monthly change in jobs averaged over the last 3 months to smooth out single-month noise; both come from the jobs report and step in on the first Friday of the next month. Bottom: the Sahm Rule indicator, the 3-month average unemployment rate minus its lowest 3-month average over the previous 12 months; a reading of 0.50 or more (the shaded zone above the dashed line) has marked the start of every US recession since 1970, though it fired in Aug 2024 without one. It is computed here from today's revised unemployment rates, so it can differ slightly from the Fed's real-time version. Initial jobless claims are new filings for unemployment benefits, weekly and seasonally adjusted, shown as a 4-week average from the Thursday each week is released; because they are weekly they turn earliest, which makes them the leading part of the panel. The Sahm scale stops at 3 points and the claims scale at the 99th percentile, so 2020 is clipped; the readings line shows the true values. Payrolls and unemployment are core inputs the NBER uses to date recessions. All of it is the same on every tab.</p>
+<p class="mh-sub"><b>Output and growth (coincident) panel.</b> The most direct read on whether the economy is expanding. Real GDP growth is the change from the previous quarter at an annual rate, BEA's headline figure, shown from the day of BEA's first (advance) estimate, about four weeks after the quarter ends (later in 2025–26, when the shutdown delayed releases); like the other macro figures it is today's revised number, not what was first reported. GDPNow is the Atlanta Fed's running estimate of the current quarter's GDP growth, built from the data released so far; each value is shown from the day it was published, from Aug 2011, when the model starts. Industrial production is the Federal Reserve's index of factory, mining and utility output, shown as % change from a year earlier from about the 17th of the next month; it is one of the measures the NBER uses to date recessions, and a fall below zero has accompanied most of them. The scale is set by the 1st–99th percentile of readings, so 2020's extreme quarters are clipped at the edge; the readings line shows the true values.</p>
 <p class="mh-sub"><b>Positioning panel.</b> Three public gauges of how much risk investors are carrying, standing in for the hedge-fund leverage data that prime brokers share only with clients. Margin debt is the money investors have borrowed against stocks at US brokerages (FINRA), shown as % change from a year earlier; it starts in 1997 and appears from about the 20th of the next month, when FINRA publishes. Hedge funds' net S&amp;P futures is the CFTC's "leveraged funds" group in E-mini S&amp;P 500 futures, long minus short as % of all open contracts; it starts in mid-2006, is measured each Tuesday and appears from that Friday's release. It is often negative because many hedge funds short futures to hedge stocks they own, so watch its swings rather than its sign.</p>
 <p class="mh-sub"><b>Sentiment panel.</b> The put/call ratio is put option volume ÷ call option volume, averaged over 5 days: high readings mean traders are paying up for protection (fear, often near lows), low readings mean they are chasing upside (greed). It is Cboe's equity-option ratio from Nov 2006 on: Cboe's free archive through Oct 2019, then its daily market statistics, the same series. The NAAIM Exposure Index is a weekly survey of active managers' stock exposure (0 = none, 100 = fully invested, up to 200 = leveraged); the free public table only goes back to Feb 2024 and runs about three months behind, and the full history needs a NAAIM subscription. The margin debt history is FINRA's own file as republished by thetrading.tools, with the latest year checked against finra.org.</p>
 </details>
@@ -523,10 +523,11 @@ dash.draw('hist', (el) => {
   const fd = d3.utcFormat('%b %-d, %Y');
   const nav = mhEl('div', 'mh-legend');
   nav.append(mhEl('span', null, fd(rows[0].d) + ' – ' + fd(rows[rows.length - 1].d)));
+  const rdEl = mhEl('span'); rdEl.style.cssText = 'color:var(--color-fg);font-weight:600'; nav.append(rdEl);
   if (maxOff > 0) nav.append(mhEl('span', null, window.mhOff > 0 ? 'Drag to scroll · double-click to jump to the latest' : 'Drag the chart right to see earlier dates'));
   el.append(nav);
   window.mhPanHidden = window.mhPanHidden || {};
-  const PANELS = [['P', 'Price', 150], ['V', 'Valuation', 110], ['M', 'Fed funds & gold', 110], ['C', 'CPI & PPI', 100], ['U', 'Labor market (coincident to lagging)', 230], ['O', 'Output and growth (coincident)', 120], ['L', 'Margin debt', 110], ['N', 'Sentiment', 110], ['S', 'Scores', 180], ['Z', 'σ', 150]];
+  const PANELS = [['P', 'Price', 150], ['V', 'Valuation', 110], ['M', 'Fed funds & gold', 110], ['C', 'CPI & PPI', 100], ['U', 'Labor market (coincident to lagging)', 244], ['O', 'Output and growth (coincident)', 120], ['L', 'Margin debt', 110], ['N', 'Sentiment', 110], ['S', 'Scores', 180], ['Z', 'σ', 150]];
   {
     const pb = mhEl('div', 'mh-rngs'); pb.style.cssText = 'flex-wrap:wrap;margin:2px 0 8px';
     pb.setAttribute('role', 'group'); pb.setAttribute('aria-label', 'Show or hide chart panels');
@@ -548,7 +549,7 @@ dash.draw('hist', (el) => {
   const lw = Math.max(30, d3.max(yP.ticks(4), (t) => fmtP(t).length) * 7 + 8);
   const m = { l: lw, r: 46 };
   const LY = {};
-  { let t = 18, k = 0; PANELS.forEach((p) => { if (window.mhPanHidden[p[0]]) { LY[p[0]] = { t: 20000 + 400 * k++, h: p[2], off: true }; return; } if (p[0] === 'Z' && t > 18) t += 4; LY[p[0]] = { t, h: p[2] }; t += p[2] + 30; }); }
+  { let t = 32, k = 0; PANELS.forEach((p) => { if (window.mhPanHidden[p[0]]) { LY[p[0]] = { t: 20000 + 400 * k++, h: p[2], off: true }; return; } if (p[0] === 'Z' && t > 32) t += 4; LY[p[0]] = { t, h: p[2] }; t += p[2] + 44; }); }
   const P = LY.P, V = LY.V, M = LY.M, C = LY.C, U = LY.U, O = LY.O, L = LY.L, N = LY.N, S = LY.S, Z = LY.Z;
   const visP = PANELS.map((p) => LY[p[0]]).filter((q) => !q.off);
   const T0 = visP[0].t, B = visP[visP.length - 1].t + visP[visP.length - 1].h, H = B + 26;
@@ -559,8 +560,8 @@ dash.draw('hist', (el) => {
   const pos = new Map(rows.map((r, i) => [+r.d, i]));
   const x = (d) => xi(pos.get(+d));
   const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', v + ' price on top and its overall, trend, breadth and momentum scores below, over the last ' + rows.length + ' trading days');
-  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P.t - 6).text(v + ' price ($, dividend-adjusted)');
-  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', S.t - 6).text('Scores (0 bearish, 100 bullish)');
+  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P.t - 20).text(v + ' price ($, dividend-adjusted)');
+  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', S.t - 20).text('Scores (0 bearish, 100 bullish)');
   svg.append('g').selectAll('line').data(yP.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yP).attr('y2', yP).style('stroke', 'var(--cds-chart-grid)');
   svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yP).ticks(4).tickFormat(fmtP).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
   const gSteps = ['#2a8048', '#3cc26a', '#9be8b2', '#e2fbe8'], rSteps = ['#a52a2a', '#ec4a4a', '#f7a29b', '#fde3e0'];
@@ -574,11 +575,11 @@ dash.draw('hist', (el) => {
     const fm = (v) => '$' + (v >= 1e6 ? d3.format('.2~f')(v / 1e6) + 'M' : d3.format(',.0f')(v / 1e3) + 'K');
     svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yF).ticks(4).tickFormat(fm).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
     FK.forEach((k) => svg.append('path').datum(rows).attr('fill', 'none').style('stroke', k[2]).attr('stroke-width', 1.5).style('stroke-dasharray', k[3]).attr('d', d3.line().defined((r) => r.fund[k[0]] != null).x((r) => x(r.d)).y((r) => yF(r.fund[k[0]]))));
-    svg.append('text').attr('class', 'mh-plabel').attr('x', W - m.r).attr('y', P.t - 6).attr('text-anchor', 'end').text('$1M fund from ' + ({ SPY: 'Jan 29, 1993', DIA: 'Jan 20, 1998', QQQ: 'Mar 10, 1999', SOXX: 'Jul 13, 2001', RSP: 'May 1, 2003' }[v] || 'launch') + ' (ETF launch) →');
+    svg.append('text').attr('class', 'mh-plabel').attr('x', W - m.r).attr('y', P.t - 20).attr('text-anchor', 'end').text('$1M fund from ' + ({ SPY: 'Jan 29, 1993', DIA: 'Jan 20, 1998', QQQ: 'Mar 10, 1999', SOXX: 'Jul 13, 2001', RSP: 'May 1, 2003' }[v] || 'launch') + ' (ETF launch) →');
   }
   window.mhFK = FK;
   const VK = (v === 'QQQ' || v === 'SOXX') ? { k: 'ps', z: 'zps', name: 'Price-to-sales of holdings', f: d3.format('.2f'), u: '×' } : { k: 'cape', z: 'zcape', name: 'CAPE of holdings (price ÷ 10-yr inflation-adjusted earnings)', f: d3.format('.1f'), u: '' };
-  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', V.t - 6).text(VK.name + ' · shaded red = most expensive 10% / 20% of its history, green = cheapest · dashed = median');
+  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', V.t - 20).text(VK.name + ' · shaded red = most expensive 10% / 20% of its history, green = cheapest · dashed = median');
   const vAll = all.map((r) => r.val[VK.k]).filter((x) => x != null);
   const vv = rows.map((r) => r.val[VK.k]).filter((x) => x != null);
   window.mhYV = null;
@@ -613,7 +614,7 @@ dash.draw('hist', (el) => {
   window.mhYFF = null; window.mhYG = null; window.mhYJ = null; window.mhYC = null; window.mhYU = null;
   {
     const FFC = '#f08c00', GC = '#d4af37', CPC = '#e64980', PPC = '#9775fa', UNC = '#4dabf7';
-    const lab = (P0, parts) => { const t = svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P0.t - 6); parts.forEach((p) => { const s = t.append('tspan').text(p[0]); if (p[1]) s.style('fill', p[1]).style('font-weight', 600); }); };
+    const lab = (P0, parts) => { const t = svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P0.t - 20); parts.forEach((p) => { const s = t.append('tspan').text(p[0]); if (p[1]) s.style('fill', p[1]).style('font-weight', 600); }); };
     const pctAxis = (P0, vals, keyName) => {
       const lo0 = Math.min(0, d3.min(vals)), hi0 = Math.max(1, d3.max(vals)), pd0 = (hi0 - lo0) * 0.06;
       const y = d3.scaleLinear().domain([lo0 < 0 ? lo0 - pd0 : 0, hi0 + pd0]).nice(4).range([P0.t + P0.h, P0.t]);
@@ -636,7 +637,7 @@ dash.draw('hist', (el) => {
     //    Top: unemployment rate (left) with nonfarm payrolls, 3-month average change (right, bars).
     //    Bottom: Sahm Rule indicator (left, 0.50 = recession signal) with initial claims, 4-week average (right).
     window.mhYS2 = null; window.mhYCL = null;
-    const U1 = { t: U.t, h: 100 }, U2 = { t: U.t + 130, h: 100 };
+    const U1 = { t: U.t, h: 100 }, U2 = { t: U.t + 144, h: 100 };
     const SHC = '#e03131', CLC = '#f59f00';
     lab(U1, [['Labor market (coincident to lagging) · '], ['Unemployment rate (%, left)', UNC], [' · '], ['Payrolls, 3-month avg change (thousands, right): bars', 'var(--color-ok)']]);
     const jv = rows.map((r) => r.jobs3).filter((q) => q != null);
@@ -663,7 +664,7 @@ dash.draw('hist', (el) => {
     lab(U2, [['Sahm Rule (points, left; 0.50 = recession signal)', SHC], [' · '], ['Initial jobless claims, 4-week avg (thousands, right; leading)', CLC]]);
     const sv = rows.map((r) => r.sahm).filter((q) => q != null);
     if (sv.length) {
-      // 2020 reached 9 points: cap the scale so the 0.50 line stays readable (the tooltip shows true values)
+      // 2020 reached 9 points: cap the scale so the 0.50 line stays readable (the readings line shows true values)
       const shi = Math.max(1, Math.min(3, d3.max(sv))), slo = Math.min(0, d3.min(sv));
       const yS2 = d3.scaleLinear().domain([slo, shi + 0.1]).nice(3).range([U2.t + U2.h, U2.t]).clamp(true);
       window.mhYS2 = yS2;
@@ -752,7 +753,7 @@ dash.draw('hist', (el) => {
     svg.append('path').datum(rows).attr('fill', 'none').style('stroke', col[k]).attr('stroke-width', k === 'Overall' ? 3 : 1.5).style('stroke-dasharray', k === 'Thrust' ? '5 3' : null).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('d', d3.line().x((r) => x(r.d)).y((r) => yS(r[k])));
   });
   const yZ = d3.scaleLinear().domain([-3.5, 3.5]).range([Z.t + Z.h, Z.t]).clamp(true);
-  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', Z.t - 6).text('Standard deviations (σ) from each score\'s 1-year average');
+  svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', Z.t - 20).text('Standard deviations (σ) from each score\'s 1-year average');
   svg.append('rect').attr('x', m.l).attr('width', W - m.l - m.r).attr('y', yZ(1)).attr('height', yZ(-1) - yZ(1)).style('fill', 'var(--cds-chart-grid)').style('opacity', 0.45);
   const zc = (d) => d === 0 ? 'var(--cds-chart-axis)' : d > 0 ? 'var(--color-ok)' : 'var(--color-bad)';
   svg.append('g').selectAll('line').data([-3, -2, 0, 2, 3]).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yZ).attr('y2', yZ).style('stroke', zc).style('stroke-opacity', (d) => d === 0 ? 1 : Math.abs(d) === 3 ? 0.85 : 0.45).attr('stroke-width', (d) => Math.abs(d) === 3 ? 2 : 1);
@@ -770,7 +771,7 @@ dash.draw('hist', (el) => {
     if (py >= L.t && py <= L.t + L.h && window.mhYL) return (window.mhYL.invert(py) > 0 ? '+' : '') + window.mhYL.invert(py).toFixed(1) + '%';
     if (py >= N.t && py <= N.t + N.h && (window.mhYP || window.mhYN)) return [window.mhYP ? 'Put/call ' + window.mhYP.invert(py).toFixed(2) : null, window.mhYN ? 'NAAIM ' + Math.round(window.mhYN.invert(py)) : null].filter(Boolean).join(' · ');
     if (py >= U.t && py <= U.t + 100 && (window.mhYU || window.mhYJ)) { const j = window.mhYJ ? Math.round(window.mhYJ.invert(py)) : null; return [window.mhYU ? 'Unemployment ' + window.mhYU.invert(py).toFixed(1) + '%' : null, j == null ? null : 'Payrolls ' + (j > 0 ? '+' : '') + d3.format(',')(j) + 'K'].filter(Boolean).join(' · '); }
-    if (py >= U.t + 130 && py <= U.t + 230 && (window.mhYS2 || window.mhYCL)) return [window.mhYS2 ? 'Sahm ' + window.mhYS2.invert(py).toFixed(2) : null, window.mhYCL ? 'Claims ' + d3.format(',.0f')(window.mhYCL.invert(py)) + 'K' : null].filter(Boolean).join(' · ');
+    if (py >= U.t + 144 && py <= U.t + 244 && (window.mhYS2 || window.mhYCL)) return [window.mhYS2 ? 'Sahm ' + window.mhYS2.invert(py).toFixed(2) : null, window.mhYCL ? 'Claims ' + d3.format(',.0f')(window.mhYCL.invert(py)) + 'K' : null].filter(Boolean).join(' · ');
     if (py >= O.t && py <= O.t + O.h && window.mhYO) return (window.mhYO.invert(py) > 0 ? '+' : '') + window.mhYO.invert(py).toFixed(1) + '%';
     if (py >= C.t && py <= C.t + C.h && window.mhYC) return (window.mhYC.invert(py) > 0 ? '+' : '') + window.mhYC.invert(py).toFixed(1) + '% y/y';
     if (py >= M.t && py <= M.t + M.h && (window.mhYFF || window.mhYG)) return [window.mhYFF ? 'Fed funds ' + window.mhYFF.invert(py).toFixed(2) + '%' : null, window.mhYG ? 'Gold $' + d3.format(',.0f')(window.mhYG.invert(py)) : null].filter(Boolean).join(' · ');
@@ -778,13 +779,50 @@ dash.draw('hist', (el) => {
     if (py >= Z.t && py <= Z.t + Z.h) { const z = yZ.invert(py); return (z > 0 ? '+' : '') + z.toFixed(1) + 'σ'; }
     return null;
   };
-  const tip = mhEl('div', 'mh-tip'); el.append(tip);
+  // Readings: a line under each panel's title with the values for the date under the cursor (the last day shown otherwise).
+  const RO = {};
+  [['P', P], ['V', V], ['M', M], ['C', C], ['U1', { t: U.t }], ['U2', { t: U.t + 144 }], ['O', O], ['L', L], ['N', N], ['S', S], ['Z', Z]].forEach(([k, P0]) => {
+    RO[k] = svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P0.t - 6).style('fill', 'var(--color-fg)').style('font-variant-numeric', 'tabular-nums').style('pointer-events', 'none');
+  });
+  const setRO = (k, parts) => {
+    const t = RO[k]; t.selectAll('tspan').remove();
+    parts.filter(Boolean).forEach((p, i) => { if (i) t.append('tspan').text('   '); if (p[1]) t.append('tspan').text('■ ').style('fill', p[1]); t.append('tspan').text(p[0]); });
+  };
+  const mon = (s) => s ? ' (' + d3.utcFormat('%b')(d3.utcParse('%Y-%m')(s)) + ')' : '';
+  const pct = (q) => q == null ? '—' : (q > 0 ? '+' : '') + (+q).toFixed(1) + '%';
+  const vs = (q, n) => q == null ? '—' : (+q).toFixed(n);
+  const zs = (z) => z == null ? '' : ' (' + (z > 0 ? '+' : '') + (+z).toFixed(1) + 'σ)';
+  const sg = (z) => z == null ? '—' : (z > 0 ? '+' : '') + (+z).toFixed(1) + 'σ';
+  const md = (s) => d3.utcFormat('%b %-d')(d3.utcParse('%Y-%m-%d')(s));
+  const showReadings = (r) => {
+    const last = r === rows[rows.length - 1];
+    rdEl.textContent = 'Readings for ' + d3.utcFormat('%a %b %-d, %Y')(r.d) + (last ? (window.mhOff > 0 ? ' (last day shown)' : ' (latest)') : '');
+    setRO('P', [[v + ' $' + d3.format(',.2f')(r.price), zColor(r.z.Overall)],
+      r.fund.Hold != null && ['$1M fund, stay invested: $' + d3.format(',.0f')(r.fund.Hold), 'var(--color-fg-muted)'],
+      r.fund.Sig != null && ['1-yr σ signals: $' + d3.format(',.0f')(r.fund.Sig), '#e0a400']]);
+    { const key = (v === 'QQQ' || v === 'SOXX') ? 'ps' : 'cape'; const cur = r.val[key]; let rank = null;
+      if (cur != null) { const hist = all.filter((q) => q.d <= r.d && q.val[key] != null).map((q) => q.val[key]); rank = [(key === 'ps' ? 'P/S' : 'CAPE') + ' higher than ' + Math.round(100 * hist.filter((y) => y <= cur).length / hist.length) + '% of days since 1991', null]; }
+      setRO('V', [['CAPE ' + vs(r.val.cape, 1) + zs(r.val.zcape) + ' · P/E ' + vs(r.val.pe, 1) + zs(r.val.zpe) + ' · P/S ' + vs(r.val.ps, 2) + zs(r.val.zps) + ' · Earnings yield − 10y ' + (r.val.gap == null ? '—' : (r.val.gap > 0 ? '+' : '') + (+r.val.gap).toFixed(2) + ' pts') + zs(r.val.zgap), '#22b8cf'], rank]); }
+    setRO('M', [['Fed funds ' + (r.ff == null ? '—' : (+r.ff).toFixed(2) + '%'), '#f08c00'], ['Gold ' + (r.gold == null ? '—' : '$' + d3.format(',.0f')(r.gold)), '#d4af37']]);
+    setRO('C', [['CPI ' + pct(r.cpiY) + mon(r.cpiM), '#e64980'], ['PPI ' + pct(r.ppiY), '#9775fa']]);
+    setRO('U1', [['Unemployment ' + (r.unr == null ? '—' : (+r.unr).toFixed(1) + '%') + mon(r.unrM), '#4dabf7'],
+      ['Payrolls ' + (r.jobs3 == null ? '—' : (r.jobs3 > 0 ? '+' : '') + d3.format(',')(r.jobs3) + 'K/mo, 3-mo avg') + mon(r.jobs3M), 'var(--color-ok)']]);
+    setRO('U2', [['Sahm ' + (r.sahm == null ? '—' : (+r.sahm).toFixed(2) + (r.sahm >= 0.5 ? ' (signal)' : '')), '#e03131'],
+      ['Claims ' + (r.claims4 == null ? '—' : d3.format(',.0f')(r.claims4) + 'K, 4-wk avg' + (r.claims4M ? ' (wk of ' + md(r.claims4M) + ')' : '')), '#f59f00']]);
+    setRO('O', [['GDP ' + pct(r.gdpQ) + (r.gdpQM ? ' (' + r.gdpQM + ')' : ''), '#3b5bdb'], ['GDPNow ' + pct(r.gnow) + (r.gnowM ? ' (' + r.gnowM + ')' : ''), '#748ffc'], ['Ind. prod. ' + pct(r.ipY) + ' y/y' + mon(r.ipYM), '#0b7285']]);
+    setRO('L', [['Margin debt ' + (r.mdY == null ? '—' : '$' + d3.format(',')(r.mdB) + 'B, ' + pct(r.mdY) + ' y/y' + mon(r.mdM)), '#f76707'],
+      ['HF futures ' + pct(r.lev) + ' of OI' + (r.levD ? ' (as of ' + md(r.levD) + ')' : ''), '#7048e8']]);
+    setRO('N', [['Put/call ' + (r.pcr == null ? '—' : (+r.pcr).toFixed(2)), '#e8590c'], ['NAAIM ' + (r.naaim == null ? '—' : (+r.naaim).toFixed(0)), '#12b886']]);
+    setRO('S', keys.map((k) => [k + ' ' + Math.round(r[k]), col[k]]));
+    setRO('Z', keys.map((k) => [k + ' ' + sg(r.z[k]), col[k]]));
+  };
+  showReadings(rows[rows.length - 1]);
   const bis = d3.bisector((r) => r.d).center;
   svg.append('rect').attr('x', m.l).attr('y', T0).attr('width', W - m.l - m.r).attr('height', B - T0).attr('fill', 'transparent')
     .style('cursor', maxOff > 0 ? (window.mhDrag ? 'grabbing' : 'grab') : null).style('touch-action', 'pan-y')
     .on('pointerdown', (ev) => {
       if (maxOff <= 0) return;
-      tip.style.display = 'none'; vline.style('display', 'none'); window.mhHoverDate = null;
+      vline.style('display', 'none'); window.mhHoverDate = null;
       const per = (W - m.l - m.r) / Math.max(1, n - 1);
       window.mhDrag = { x0: ev.clientX, off0: window.mhOff, per, maxOff, raf: 0 };
       const mv = (e) => {
@@ -804,34 +842,9 @@ dash.draw('hist', (el) => {
       hline.attr('y1', py).attr('y2', py).style('display', null);
       { const hv = hval(py); if (hv) hlab.attr('y', py - 4).text(hv).style('display', null); else hlab.style('display', 'none'); }
       setHover(d3.utcFormat('%Y-%m-%d')(r.d));
-      const pl = mhEl('div'); const pc = mhEl('span', null, '■ '); pc.style.color = zColor(r.z.Overall); pl.append(pc, v + ' price: $' + d3.format(',.2f')(r.price));
-      { const vs = (x, n) => x == null ? '—' : (+x).toFixed(n); const zs = (z) => z == null ? '' : ' (' + (z > 0 ? '+' : '') + (+z).toFixed(1) + 'σ)';
-        const vl = mhEl('div'); const vi = mhEl('span', null, '■ '); vi.style.color = '#22b8cf';
-        { const key = (v === 'QQQ' || v === 'SOXX') ? 'ps' : 'cape'; const cur = r.val[key]; if (cur != null) { const hist = all.filter((q) => q.d <= r.d && q.val[key] != null).map((q) => q.val[key]); const pc = Math.round(100 * hist.filter((y) => y <= cur).length / hist.length); const pl2 = mhEl('div'); pl2.style.cssText = 'font-weight:600'; pl2.append((key === 'ps' ? 'Price-to-sales' : 'CAPE') + ' higher than ' + pc + '% of days since 1991'); pl.append(pl2); } }
-        vl.append(vi, 'CAPE ' + vs(r.val.cape, 1) + zs(r.val.zcape) + ' · P/E ' + vs(r.val.pe, 1) + zs(r.val.zpe)); pl.append(vl);
-        const vl2 = mhEl('div'); vl2.style.paddingLeft = '14px'; vl2.append('P/S ' + vs(r.val.ps, 2) + zs(r.val.zps) + ' · Earnings yield − 10y: ' + (r.val.gap == null ? '—' : (r.val.gap > 0 ? '+' : '') + (+r.val.gap).toFixed(2) + ' pts') + zs(r.val.zgap)); pl.append(vl2); }
-      if (r.ff != null || r.gold != null) { const ml2 = mhEl('div'); const a1 = mhEl('span', null, '■ '); a1.style.color = '#f08c00'; const a2 = mhEl('span', null, '  ■ '); a2.style.color = '#d4af37'; ml2.append(a1, 'Fed funds ' + (r.ff == null ? '—' : (+r.ff).toFixed(2) + '%'), a2, 'Gold ' + (r.gold == null ? '—' : '$' + d3.format(',.0f')(r.gold))); pl.append(ml2); }
-      { const mon = (s) => s ? ' (' + d3.utcFormat('%b')(d3.utcParse('%Y-%m')(s)) + ')' : ''; const pc = (q) => q == null ? '—' : (q > 0 ? '+' : '') + (+q).toFixed(1) + '%';
-        const l3 = mhEl('div'); const b1 = mhEl('span', null, '■ '); b1.style.color = '#e64980'; const b2 = mhEl('span', null, '  ■ '); b2.style.color = '#9775fa';
-        l3.append(b1, 'CPI ' + pc(r.cpiY) + mon(r.cpiM), b2, 'PPI ' + pc(r.ppiY)); pl.append(l3);
-        const l4 = mhEl('div'); const b3 = mhEl('span', null, '■ '); b3.style.color = '#4dabf7'; const b4 = mhEl('span', null, '  ■ '); b4.style.color = 'var(--color-ok)';
-        l4.append(b3, 'Unemployment ' + (r.unr == null ? '—' : (+r.unr).toFixed(1) + '%') + mon(r.unrM), b4, 'Payrolls ' + (r.jobs3 == null ? '—' : (r.jobs3 > 0 ? '+' : '') + d3.format(',')(r.jobs3) + 'K/mo, 3-mo avg') + mon(r.jobs3M)); pl.append(l4);
-        if (r.sahm != null || r.claims4 != null) { const l4b = mhEl('div'); const b5 = mhEl('span', null, '■ '); b5.style.color = '#e03131'; const b6 = mhEl('span', null, '  ■ '); b6.style.color = '#f59f00';
-          l4b.append(b5, 'Sahm ' + (r.sahm == null ? '—' : (+r.sahm).toFixed(2) + (r.sahm >= 0.5 ? ' (signal)' : '')), b6, 'Claims ' + (r.claims4 == null ? '—' : d3.format(',.0f')(r.claims4) + 'K, 4-wk avg' + (r.claims4M ? ' (wk of ' + d3.utcFormat('%b %-d')(d3.utcParse('%Y-%m-%d')(r.claims4M)) + ')' : ''))); pl.append(l4b); }
-        if (r.gdpQ != null || r.gnow != null || r.ipY != null) { const lo = mhEl('div'); const g1 = mhEl('span', null, '■ '); g1.style.color = '#3b5bdb'; const g2 = mhEl('span', null, '  ■ '); g2.style.color = '#748ffc'; const g3 = mhEl('span', null, '  ■ '); g3.style.color = '#0b7285';
-          lo.append(g1, 'GDP ' + pc(r.gdpQ) + (r.gdpQM ? ' (' + r.gdpQM + ')' : ''), g2, 'GDPNow ' + pc(r.gnow) + (r.gnowM ? ' (' + r.gnowM + ')' : ''), g3, 'Ind. prod. ' + pc(r.ipY) + ' y/y' + mon(r.ipYM)); pl.append(lo); }
-        if (r.mdY != null || r.lev != null || r.naaim != null) { const l5 = mhEl('div'); const c1 = mhEl('span', null, '■ '); c1.style.color = '#f76707'; const c2 = mhEl('span', null, '  ■ '); c2.style.color = '#7048e8'; const c3 = mhEl('span', null, '  ■ '); c3.style.color = '#12b886';
-          l5.append(c1, 'Margin debt ' + (r.mdY == null ? '—' : '$' + d3.format(',')(r.mdB) + 'B, ' + pc(r.mdY) + ' y/y' + mon(r.mdM)), c2, 'HF futures ' + pc(r.lev) + ' of OI' + (r.levD ? ' (as of ' + d3.utcFormat('%b %-d')(d3.utcParse('%Y-%m-%d')(r.levD)) + ')' : '')); pl.append(l5); }
-        if (r.pcr != null || r.naaim != null) { const l6 = mhEl('div'); const e1 = mhEl('span', null, '■ '); e1.style.color = '#e8590c'; const e2 = mhEl('span', null, '  ■ '); e2.style.color = '#12b886';
-          l6.append(e1, 'Put/call ' + (r.pcr == null ? '—' : (+r.pcr).toFixed(2) + (r.pcrS ? ' (' + r.pcrS + ')' : '')), e2, 'NAAIM ' + (r.naaim == null ? '—' : (+r.naaim).toFixed(0))); pl.append(l6); } }
-      [['Hold', 'Stay invested', 'var(--color-fg-muted)'], ['Sig', '1-yr σ signals', '#e0a400']].forEach((k) => { if (r.fund[k[0]] != null) { const l = mhEl('div'); const i = mhEl('span', null, '— '); i.style.color = k[2]; l.append(i, k[1] + ': $' + d3.format(',.0f')(r.fund[k[0]])); pl.append(l); } });
-      tip.replaceChildren(mhEl('div', 'd', d3.utcFormat('%a %b %-d, %Y')(r.d)), pl, ...keys.map((k) => { const l = mhEl('div'); const i = mhEl('span', null, '■ '); i.style.color = col[k]; l.append(i, k + ': ' + Math.round(r[k]) + (r.z[k] != null ? ' · ' + (r.z[k] > 0 ? '+' : '') + (+r.z[k]).toFixed(1) + 'σ' : '')); return l; }));
-      tip.style.display = 'block';
-      const tx = x(r.d) + 12, tw = tip.offsetWidth;
-      tip.style.left = (tx + tw > W ? x(r.d) - tw - 12 : tx) + 'px';
-      tip.style.top = Math.max(T0, Math.min(py, H - tip.offsetHeight - 30)) + 20 + 'px';
+      showReadings(r);
     })
-    .on('pointerleave', () => { tip.style.display = 'none'; vline.style('display', 'none'); hline.style('display', 'none'); hlab.style('display', 'none'); setHover(null); });
+    .on('pointerleave', () => { showReadings(rows[rows.length - 1]); vline.style('display', 'none'); hline.style('display', 'none'); hlab.style('display', 'none'); setHover(null); });
 });
 </script>
 
