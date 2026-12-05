@@ -204,6 +204,21 @@ def econ(name, path, years=2):
     log(f'{name}: latest {out[0]["date"][:10]}')
 
 
+def update_vxn():
+    """Cboe Nasdaq-100 Volatility Index (VXN), full daily history from Sep 2009, used for the QQQ tab's
+    volatility signals. Cboe's file is the whole history, so it replaces data/vxn.csv when it is at least as long."""
+    b = get('https://cdn.cboe.com/api/global/us_indices/daily_prices/VXN_History.csv', as_json=False).decode()
+    rows = [r for r in csv.reader(io.StringIO(b)) if r]
+    if not rows or rows[0][:5] != ['DATE', 'OPEN', 'HIGH', 'LOW', 'CLOSE']:
+        raise RuntimeError('VXN file layout changed: ' + str(rows[:1]))
+    fp = os.path.join(DATA, 'vxn.csv')
+    old = sum(1 for _ in open(fp)) if os.path.exists(fp) else 0
+    if len(rows) < old:
+        raise RuntimeError(f'VXN file shorter than ours ({len(rows)} < {old} lines); kept ours')
+    csv.writer(open(fp, 'w', newline='')).writerows(rows)
+    log(f'VXN: +{len(rows) - old} days, latest {rows[-1][0]}')
+
+
 def update_treasury():
     fp = os.path.join(DATA, 'fund/t10.json')
     cur = json.load(open(fp))
@@ -401,7 +416,7 @@ def fetch_all():
               lambda: econ('realGDP', 'macro/gdp.json'),
               lambda: econ('industrialProductionTotalIndex', 'macro/indpro.json'),
               update_gdpnow,
-              update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call,
+              update_vxn, update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call,
               update_naaim):
         try:
             f()

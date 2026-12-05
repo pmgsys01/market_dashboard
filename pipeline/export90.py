@@ -27,6 +27,8 @@ META={
 'M_zbt':('Momentum','Zweig breadth thrust (10-day EMA of advances share)','{:.1f}%','40% → 0, 61.5% (thrust) → 100'),
 'M_vix':('Momentum','VIX level','{:.1f}','30+ → 0, 12 → 100 · market-wide'),
 'M_vixt':('Momentum','VIX vs its 20-day average','{:+.0f}%','+30% → 0, −20% → 100 · market-wide'),
+'M_vxn':('Momentum','VXN level (Nasdaq-100 volatility)','{:.1f}','35+ → 0, 15 → 100 · VIX before Sep 2009'),
+'M_vxnt':('Momentum','VXN vs its 20-day average','{:+.0f}%','+30% → 0, −20% → 100 · VIX before Sep 2009'),
 }
 H=int((idx>='1991-01-02').sum())
 res={'asof':str(idx[-1]),'views':{}}

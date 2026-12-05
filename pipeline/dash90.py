@@ -48,6 +48,9 @@ vl=json.load(open('vix_long.json'))
 vix=pd.concat([pd.Series({x['date']:x['price'] for x in vl}),vix]).groupby(level=0).last().sort_index()
 vix=pd.concat([IDX['VIX'],vix]).groupby(level=0).last().sort_index()
 vix=vix.reindex(close.index).ffill()
+# VXN (Cboe Nasdaq-100 volatility, daily from Sep 2009) replaces the VIX on the QQQ tab; before VXN starts, QQQ uses the VIX.
+vxn=pd.read_csv('vxn.csv'); vxn.index=pd.to_datetime(vxn['DATE']).dt.strftime('%Y-%m-%d'); vxn=vxn['CLOSE'].astype(float).sort_index()
+vxn=vxn.reindex(close.index).ffill()
 lin=lambda x,lo,hi: np.clip((x-lo)/(hi-lo)*100,0,100)
 def rsi(p,n=14):
     d=p.diff();u=d.clip(lower=0);l=-d.clip(upper=0)
@@ -101,8 +104,15 @@ for v,H in hold.items():
     x=A.rolling(5).sum()/(A+Dn).rolling(5).sum()*100; ind['M_wadt']=(x, lin(x,19.05,73.66))
     x=(P/P.shift(5)-1)*100; ind['M_wspt']=(x, lin(x,-13.85,10.05))
     z=(A/(A+Dn)).ewm(span=10,adjust=False).mean(); ind['M_zbt']=(z*100, lin(z,.40,.615))
-    ind['M_vix']=(vix, lin(-vix,-30,-12))
-    x=vix/vix.rolling(20).mean(); ind['M_vixt']=((x-1)*100, lin(-x,-1.3,-0.8))
+    x=vix/vix.rolling(20).mean()
+    if v=='QQQ':
+        # VXN level: 35+ -> 0, 15 -> 100 (the VXN values at the same percentiles as the VIX's 30 and 12, 2009-2026)
+        xn=vxn/vxn.rolling(20).mean(); has=xn.notna()
+        ind['M_vxn']=(vxn.where(vxn.notna(),vix), lin(-vxn,-35,-15).where(vxn.notna(),lin(-vix,-30,-12)))
+        ind['M_vxnt']=(((xn-1)*100).where(has,(x-1)*100), lin(-xn,-1.3,-0.8).where(has,lin(-x,-1.3,-0.8)))
+    else:
+        ind['M_vix']=(vix, lin(-vix,-30,-12))
+        ind['M_vixt']=((x-1)*100, lin(-x,-1.3,-0.8))
     out[v]=ind
 json.dump({'ok':1},open('work/ok.json','w'))
 import pickle; pickle.dump((out,close.index,close[['SPY','RSP','SOXX','QQQ','DIA']]),open('work/dash.pkl','wb'))
