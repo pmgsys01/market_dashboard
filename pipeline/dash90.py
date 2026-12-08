@@ -9,7 +9,7 @@ IDX={}
 for k in ('GSPC','DJI','IXIC','RUT'):
     IDX[k]=pd.Series(store.read_daily('idx_'+k.lower()))
 sk=json.load(open('reference/skcb.json'))
-for s in ('SKHY','CBRS'):
+for s in sk:   # holdings FMP doesn't carry (lists.json no_fmp): prices from reference/skcb.json
     C.setdefault(s,{})
     for dd,p in sk[s]: C[s].setdefault(dd,p)
 close=pd.DataFrame(C).sort_index(); vol=pd.DataFrame(V).reindex(close.index)
@@ -30,7 +30,7 @@ for etf,k in (('SPY','GSPC'),('DIA','DJI'),('QQQ','IXIC'),('IWM','RUT')):
     PROXY_START[etf]=splice(etf,IDX[k].reindex(close.index).ffill().pct_change())
 print('last date',close.index[-1], 'stale:',[c for c in close.columns if pd.isna(close[c].iloc[-1])])
 L=json.load(open('reference/lists.json'))
-hold0={'SOXX':'AMD AVGO NVDA MU INTC TXN ADI QCOM NXPI MPWR KLAC AMAT LRCX MRVL TSM SKHY TER MCHP ALAB ON ASML ENTG CRDO MTSI TSEM ASX CBRS UMC STM ARM'.split(),
+hold0={'SOXX':L['soxx'],
       'QQQ':[x for x in L['qqq'] if x not in ('WBD','EA')],'DIA':L['dia']}
 U=[]
 for k in ('DIA','QQQ','SOXX'):

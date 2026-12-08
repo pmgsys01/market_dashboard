@@ -152,8 +152,7 @@ def update_vix_and_indexes():
 def update_income():
     """Pull the latest 8 quarters for every holding; merge by period end date."""
     inc = store.read_income()
-    keep = ('date', 'filingDate', 'acceptedDate', 'period', 'fiscalYear', 'reportedCurrency', 'netIncome',
-            'revenue', 'weightedAverageShsOutDil', 'weightedAverageShsOut')
+    keep = INCOME_KEEP
     changed = 0
     for i, (t, q) in enumerate(inc.items(), 1):
         progress('quarterly statements', i, len(inc), t)
@@ -170,6 +169,100 @@ def update_income():
         inc[t] = sorted(have.values(), key=lambda x: x['date'], reverse=True)
     store.write_income(inc)
     log(f'quarterly statements: {changed} new or revised quarters')
+
+
+# ---------------------------------------------------------------- holdings
+ETFS = ['SPY', 'RSP', 'QQQ', 'DIA', 'SOXX', 'IWM']
+INCOME_KEEP = ('date', 'filingDate', 'acceptedDate', 'period', 'fiscalYear', 'reportedCurrency', 'netIncome',
+               'revenue', 'weightedAverageShsOutDil', 'weightedAverageShsOut')
+
+
+def holdings():
+    """Every ticker the dashboard uses, from data/reference: the S&P 500 (SPY, RSP), QQQ, DIA and SOXX holdings
+    plus the ETFs themselves. Holdings FMP doesn't carry (lists.json no_fmp) are left out."""
+    L = json.load(open(os.path.join(DATA, 'reference/lists.json')))
+    SP = json.load(open(os.path.join(DATA, 'reference/sp500.json')))
+    out = []
+    for t in ETFS + SP + L['qqq'] + L['dia'] + L['soxx']:
+        if t not in out and t not in L.get('no_fmp', []):
+            out.append(t)
+    return out
+
+
+def fmp_history(path, t, start='1990-01-01'):
+    """Full daily history from FMP in 15-year chunks (one call returns at most 5,000 days)."""
+    rows, y0, y1 = {}, int(start[:4]), dt.date.today().year
+    for y in range(y0, y1 + 1, 15):
+        for r in fmp(path, symbol=t, **{'from': f'{y}-01-01', 'to': f'{min(y + 14, y1)}-12-31'}) or []:
+            rows[r['date']] = r
+    return rows
+
+
+def backfill_new_tickers():
+    """Holdings in data/reference that the store lacks get their whole history: dividend-adjusted closes and
+    volume from 1990, unadjusted closes, and up to 200 quarters of statements. After a list edit this runs
+    once per new ticker; the regular updates carry on from there."""
+    want = holdings()
+    have_c, have_u, inc = set(store.tickers('close')), set(store.tickers('close_unadj')), store.read_income()
+    new_c = [t for t in want if t not in have_c]
+    new_u = [t for t in want if t not in have_u and t not in ETFS]   # unadjusted closes are for market caps
+    new_i = [t for t in want if t not in inc and t not in ETFS]
+    if not (new_c or new_u or new_i):
+        log('holdings: all tickers in data/reference are in the store')
+        return
+    updates, empty = {}, []
+    for i, t in enumerate(new_c, 1):
+        progress('backfill prices', i, len(new_c), t)
+        rows = fmp_history('historical-price-eod/dividend-adjusted', t)
+        empty += [] if rows else [t + ' (prices)']
+        for d, r in rows.items():
+            updates[(d, t)] = {'close': r['adjClose'], 'volume': r.get('volume')}
+    for i, t in enumerate(new_u, 1):
+        progress('backfill unadjusted prices', i, len(new_u), t)
+        rows = fmp_history('historical-price-eod/light', t)
+        empty += [] if rows else [t + ' (unadjusted)']
+        for d, r in rows.items():
+            if 'price' in r:
+                updates.setdefault((d, t), {})['close_unadj'] = r['price']
+    store.write_prices(updates)
+    for i, t in enumerate(new_i, 1):
+        progress('backfill statements', i, len(new_i), t)
+        rows = fmp('income-statement', symbol=t, period='quarter', limit=200) or []
+        empty += [] if rows else [t + ' (statements)']
+        if rows:
+            inc[t] = sorted(({k: r.get(k) for k in INCOME_KEEP if k in r} for r in rows),
+                            key=lambda x: x['date'], reverse=True)
+    if new_i:
+        store.write_income(inc)
+    log(f'holdings backfill: prices {new_c}, unadjusted {new_u}, statements for {len(new_i)} tickers'
+        + (f'; FMP returned nothing for {empty}' if empty else ''))
+
+
+def check_stale(days=5):
+    """Warn about holdings with no close in the last `days` trading days (renamed, delisted, or dropped by FMP):
+    edit data/reference when one appears. Holdings FMP doesn't carry are checked against reference/skcb.json."""
+    close = store.prices('close')
+    idx = list(close.index)
+    stale = []
+    for t in holdings():
+        s = close[t].dropna() if t in close.columns else close.iloc[:0, 0]
+        if s.empty:
+            stale.append(f'{t} (no prices)')
+        elif len(idx) - 1 - idx.index(s.index[-1]) >= days:
+            stale.append(f'{t} (last {s.index[-1]})')
+    sk = json.load(open(os.path.join(DATA, 'reference/skcb.json')))
+    for t, rows in sk.items():
+        last = max(d for d, _ in rows)
+        if len([d for d in idx if d > last]) >= days:
+            stale.append(f'{t} (last {last}, reference/skcb.json, updated by hand)')
+    if stale:
+        msg = f'holdings with no price for {days}+ trading days (check data/reference): ' + ', '.join(stale)
+        log('!!', msg)
+        if os.environ.get('GITHUB_STEP_SUMMARY'):
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+                f.write(f'**Warning:** {msg}\n\n')
+    else:
+        log(f'holdings: every holding has a price within the last {days} trading days')
 
 
 # ---------------------------------------------------------------- macro
@@ -392,7 +485,7 @@ def update_gdpnow():
 def fetch_all():
     if not os.environ.get('FMP_API_KEY'):
         sys.exit('Set FMP_API_KEY (environment or .env file).')
-    for f in (update_prices, update_unadjusted_prices, update_vix_and_indexes, update_income,
+    for f in (backfill_new_tickers, update_prices, update_unadjusted_prices, update_vix_and_indexes, update_income,
               update_gdpnow,  # before realGDP: new quarters take their release date from BEA's list
               lambda: econ('federalFunds', 'fed_funds', 'monthly'), lambda: econ('CPI', 'cpi', 'monthly'),
               lambda: econ('unemploymentRate', 'unrate', 'monthly'),
@@ -401,7 +494,7 @@ def fetch_all():
               lambda: econ('realGDP', 'gdp', 'quarterly'),
               lambda: econ('industrialProductionTotalIndex', 'indpro', 'monthly'),
               update_vxn, update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call,
-              update_naaim):
+              update_naaim, check_stale):
         try:
             f()
         except Exception as e:  # noqa: BLE001

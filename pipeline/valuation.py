@@ -3,7 +3,7 @@ out,idx,px=pickle.load(open('work/dash.pkl','rb'))
 H=int((idx>='1991-01-02').sum()); cal=pd.DatetimeIndex(pd.to_datetime([str(d)[:10] for d in idx]))
 import store
 L=json.load(open('reference/lists.json')); SP=json.load(open('reference/sp500.json'))
-soxx='AMD AVGO NVDA MU INTC TXN ADI QCOM NXPI MPWR KLAC AMAT LRCX MRVL TSM TER MCHP ALAB ON ASML ENTG CRDO MTSI TSEM ASX UMC STM ARM'.split()
+soxx=[t for t in L['soxx'] if t not in L['no_fmp']]   # no statements for holdings FMP doesn't carry
 stale={'MMC','BK','DAY','PSKY','CTRA','KVUE','AVB','EQR','HOLX','EA','WBD'}
 dual={'GOOG','NWS','FOX'}  # second share class: company totals already counted under GOOGL/NWSA/FOXA
 stale|=dual
