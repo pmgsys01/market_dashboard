@@ -58,10 +58,13 @@ jobs:
           git add data/obs data/state
           if git diff --cached --quiet; then echo 'no data changes'; exit 0; fi
           asof=$(python -c "import sys;sys.path.insert(0,'pipeline');import store;print(store.last_price_date('SPY'))")
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "Data through $asof"
+          # set in the repo config, not per command: a rebase onto a code push made during the run commits too
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -m "Data through $asof"
           for i in 1 2 3; do   # a code push made during the run: rebase onto it and try again
             git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            git rebase --abort 2>/dev/null || true
             sleep 5
           done
           echo 'could not push the data commit' >&2; exit 1

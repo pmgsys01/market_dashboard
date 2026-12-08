@@ -79,6 +79,11 @@ def _day_of_next_month(day):
     return lambda ym: '%04d-%02d-%02d' % (*_next_month(ym), day)
 
 
+def last_day_of_next_month(ym):  # BEA's personal income and outlays (PCE): late in the next month, at most its last day
+    y, m = _next_month(ym)
+    return (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)).isoformat()
+
+
 def first_friday_after(ym):  # the jobs report: first Friday of the next month
     d = dt.date(*_next_month(ym), 1)
     while d.weekday() != 4:
@@ -111,6 +116,7 @@ def gdp_released(q):
 RELEASE = {  # series -> period label -> approximate first-publication date
     'fed_funds': _day_of_next_month(1),      # monthly average, known once the month ends
     'cpi': _day_of_next_month(15), 'ppi_fd': _day_of_next_month(15), 'ppi_fg': _day_of_next_month(15),
+    'pce': last_day_of_next_month, 'pce_core': last_day_of_next_month,
     'unrate': first_friday_after, 'payrolls': first_friday_after,
     'indpro': _day_of_next_month(17), 'margin_debt': _day_of_next_month(20),
     'claims': _days_after(5),                # week ends Saturday, released the next Thursday

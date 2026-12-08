@@ -469,6 +469,17 @@ def update_ppi():
     log(f'PPI: latest {max(vals)}, +{added} new, {revised} revised (full PPIFIS history refetched)')
 
 
+def update_pce():
+    """FRED PCE price index (PCEPI) and core PCE, excluding food and energy (PCEPILFE), monthly from 1959, full
+    history on every run (BEA revises past months). Each new month counts from the last day of the next month."""
+    for fid, name in (('PCEPI', 'pce'), ('PCEPILFE', 'pce_core')):
+        b = get('https://fred.stlouisfed.org/graph/fredgraph.csv?id=' + fid, as_json=False).decode()
+        vals = {row[0][:7]: float(row[1]) for row in csv.reader(io.StringIO(b))
+                if len(row) > 1 and row[0][:4].isdigit() and row[1] not in ('', '.')}
+        added, revised = store.write('monthly', name, vals)
+        log(f'{fid}: latest {max(vals)}, +{added} new, {revised} revised')
+
+
 def update_cftc():
     """CFTC Traders in Financial Futures, E-mini S&P 500. Refetches the last 26 weeks on every run, so
     corrected reports overwrite the saved ones."""
@@ -654,7 +665,7 @@ def fetch_all():
               lambda: econ('initialClaims', 'claims', 'weekly'),
               lambda: econ('realGDP', 'gdp', 'quarterly'),
               lambda: econ('industrialProductionTotalIndex', 'indpro', 'monthly'),
-              update_vxn, update_treasury, update_gold, update_btc, update_dxy, update_ppi, update_cftc, update_margin, update_put_call,
+              update_vxn, update_treasury, update_gold, update_btc, update_dxy, update_ppi, update_pce, update_cftc, update_margin, update_put_call,
               update_naaim, check_stale, record_ready):
         try:
             f()

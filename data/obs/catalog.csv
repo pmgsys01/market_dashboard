@@ -25,6 +25,8 @@ fed_funds,monthly,monthly/series.csv,FMP federalFunds,percent,1st of next month,
 cpi,monthly,monthly/series.csv,FMP CPI,index,15th of next month,Consumer price index
 ppi_fd,monthly,monthly/series.csv,FRED PPIFIS,index,15th of next month,"PPI final demand, Nov 2009 on"
 ppi_fg,monthly,monthly/series.csv,FRED WPSFD49207,index,15th of next month,"PPI finished goods (used through Oct 2010); not updated"
+pce,monthly,monthly/series.csv,FRED PCEPI,index,last day of next month,"PCE price index (BEA), 1959 on"
+pce_core,monthly,monthly/series.csv,FRED PCEPILFE,index,last day of next month,"Core PCE price index, excluding food and energy (BEA), 1959 on"
 unrate,monthly,monthly/series.csv,FMP unemploymentRate,percent,first Friday of next month,Unemployment rate
 payrolls,monthly,monthly/series.csv,FMP totalNonfarmPayroll,thousands of jobs,first Friday of next month,Total nonfarm payrolls
 indpro,monthly,monthly/series.csv,FMP industrialProductionTotalIndex,index (2017 = 100),17th of next month,Industrial production
