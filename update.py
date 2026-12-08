@@ -374,6 +374,53 @@ def update_gold():
     log(f'gold: +{added} days, {revised} revised')
 
 
+def fmp_daily_closes(symbol, start):
+    """{date: close} for an FMP symbol from start to today, fetched in 10-year windows (FMP caps a reply at 5000 rows)."""
+    out, a, end = {}, dt.date.fromisoformat(start), dt.date.today()
+    while a <= end:
+        b = min(end, a.replace(year=a.year + 10) - dt.timedelta(days=1))
+        for r in fmp('historical-price-eod/light', symbol=symbol, **{'from': iso(a), 'to': iso(b)}) or []:
+            out[r['date']] = r['price']
+        a = b + dt.timedelta(days=1)
+    return out
+
+
+def since(series, first, back=7):
+    """Where to resume a daily series: a week before its last stored day (to pick up revisions), or first if empty."""
+    have = store.read_daily(series)
+    return iso(dt.date.fromisoformat(max(have)) - dt.timedelta(days=back)) if have else first
+
+
+def update_btc():
+    """Bitcoin in US dollars (FMP BTCUSD), daily close (00:00 UTC), every calendar day. Starts 2010-07-17, when
+    Mt. Gox opened as the first exchange; FMP's earlier values are scattered forum trades."""
+    v = fmp_daily_closes('BTCUSD', since('btc', '2010-07-17'))
+    added, revised = store.write_daily('btc', {d: x for d, x in v.items() if d >= '2010-07-17'})
+    log(f'bitcoin: +{added} days, {revised} revised')
+
+
+# ICE US Dollar Index (DXY) formula: 50.14348112 x product of each pair's rate raised to its weight.
+DXY_W = {'EURUSD': -0.576, 'USDJPY': 0.136, 'GBPUSD': -0.119, 'USDCAD': 0.091, 'USDSEK': 0.042, 'USDCHF': 0.036}
+
+
+def update_dxy():
+    """US Dollar Index computed from FMP's daily rates for its six currencies (FMP Starter can't serve DXY itself).
+    Only days when all six pairs have a rate; starts 1999-01-04, when the euro, DXY's largest weight, began."""
+    start = since('dxy', '1999-01-04')
+    fx = {s: fmp_daily_closes(s, start) for s in DXY_W}
+    days = set.intersection(*(set(v) for v in fx.values()))
+    vals = {}
+    for d in days:
+        if d < '1999-01-04' or dt.date.fromisoformat(d).weekday() >= 5:
+            continue
+        x = 50.14348112
+        for s, w in DXY_W.items():
+            x *= fx[s][d] ** w
+        vals[d] = round(x, 3)
+    added, revised = store.write_daily('dxy', vals)
+    log(f'US dollar index: +{added} days, {revised} revised')
+
+
 def update_ppi():
     """FRED PPI final demand (PPIFIS), full history on every run. Finished goods (WPSFD49207, used through
     Oct 2010) no longer changes and is stored as ppi_fg."""
@@ -564,7 +611,7 @@ def fetch_all():
               lambda: econ('initialClaims', 'claims', 'weekly'),
               lambda: econ('realGDP', 'gdp', 'quarterly'),
               lambda: econ('industrialProductionTotalIndex', 'indpro', 'monthly'),
-              update_vxn, update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call,
+              update_vxn, update_treasury, update_gold, update_btc, update_dxy, update_ppi, update_cftc, update_margin, update_put_call,
               update_naaim, check_stale, record_ready):
         try:
             f()
@@ -574,6 +621,14 @@ def fetch_all():
 
 def rebuild():
     os.makedirs(os.path.join(DATA, 'work'), exist_ok=True)
+    os.makedirs(os.path.join(DATA, 'out'), exist_ok=True)
+    # data/out/ is not tracked; build_history90 and build_scores carry the previous build's meta forward,
+    # so a fresh checkout starts from the seed in data/reference/meta.json.
+    seed = json.load(open(os.path.join(DATA, 'reference', 'meta.json')))
+    for name, meta in seed.items():
+        f = os.path.join(DATA, 'out', name + '.json')
+        if not os.path.exists(f):
+            json.dump({'rows': [], 'meta': meta}, open(f, 'w'))
     for s in STEPS:
         log('==', s)
         r = subprocess.run([sys.executable, os.path.join(PIPE, s + '.py')], cwd=DATA, capture_output=True, text=True)

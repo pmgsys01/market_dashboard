@@ -10,6 +10,8 @@ vix,daily,daily/series,FMP ^VIX,index,same day,Cboe Volatility Index close
 vxn,daily,daily/series,Cboe VXN_History.csv,index,same day,"Cboe Nasdaq-100 Volatility Index close, Sep 2009 on"
 ust10y,daily,daily/series,FMP treasury-rates,percent,same day,10-year Treasury yield
 gold,daily,daily/series,FMP GCUSD,USD per troy ounce,same day,COMEX gold futures settle
+btc,daily,daily/series,FMP BTCUSD,USD,same day,"Bitcoin daily close (00:00 UTC), every calendar day from 2010-07-17 (Mt. Gox opening)"
+dxy,daily,daily/series,"FMP EURUSD, USDJPY, GBPUSD, USDCAD, USDSEK, USDCHF",index,same day,"US Dollar Index computed with the ICE DXY formula from daily exchange rates, from 1999-01-04 (euro launch); FMP Starter can't serve DXY"
 pc_calls,daily,daily/series,Cboe daily market statistics,contracts,same day,"Equity-option call volume, Nov 2006 on"
 pc_puts,daily,daily/series,Cboe daily market statistics,contracts,same day,"Equity-option put volume, Nov 2006 on"
 claims,weekly,weekly/series.csv,FMP initialClaims,persons,week end + 5 days (Thursday),"Initial jobless claims, seasonally adjusted; dated by the week ending Saturday"

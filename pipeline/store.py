@@ -3,7 +3,7 @@
     data/obs/
       catalog.csv                  one line per series: id, frequency, source, units, description
       daily/prices/YYYY.csv        date,ticker,close,volume,close_unadj   (close as fetched; see adjustments)
-      daily/series/YYYY.csv        date,series,value                      (vix, vxn, ust10y, gold, put/call ...)
+      daily/series/YYYY.csv        date,series,value                      (vix, vxn, ust10y, gold, btc, dxy, put/call ...)
       weekly/series.csv            date,series,value,released             (claims, CFTC, NAAIM)
       monthly/series.csv           date,series,value,released             (date = YYYY-MM)
       quarterly/series.csv         date,series,value,released             (date = YYYY-Qn)

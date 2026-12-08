@@ -48,8 +48,9 @@ statements +1 KB, adjusted close +2.3 MB (all from rescaling).
 - [ ] After a week of nightly commits, check growth with `git count-objects -vH` against the 50 KB/day target.
 - [ ] After a week of runs, read `data/state/ready.json` and move the schedule to when every source is ready.
 
-## 7. Bitcoin and the dollar next to gold
-- [ ] Add bitcoin (BTC) to the "Fed funds & gold" panel in Major Charts, alongside gold: a daily BTC price
-      series in `data/obs/daily/series` (FMP has crypto prices), plotted on the panel with gold.
-- [ ] Add the US dollar's value to the same panel, e.g. the US Dollar Index (DXY): a daily series in
-      `data/obs/daily/series`; check which source the FMP Starter plan can serve (or a free alternative).
+## 7. Bitcoin and the dollar next to gold (done Dec 7, 2026)
+- [x] Bitcoin (FMP BTCUSD) as daily series `btc`, from 2010-07-17 (Mt. Gox opening; FMP's earlier values are forum trades).
+- [x] US dollar index as daily series `dxy`: FMP Starter can't serve DXY (402), so it's computed from the six FMP
+      exchange rates with ICE's formula, from 1999-01-04 (euro launch). Matches published closes (e.g. 114.16 on 2022-09-27).
+- [x] The "Fed funds & gold" panel is now "Fed funds, gold, bitcoin & dollar": a second band shows bitcoin
+      (log scale, left) and DXY (right), with readings and hover values.
