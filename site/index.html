@@ -944,7 +944,10 @@ dash.draw('hist', (el) => {
       const [px, py] = d3.pointer(ev); const r = rows[Math.max(0, Math.min(rows.length - 1, Math.round(xi.invert(px))))];
       vline.attr('x1', x(r.d)).attr('x2', x(r.d)).style('display', null);
       hline.attr('y1', py).attr('y2', py).style('display', null);
-      { const hv = hval(py); if (hv) hlab.attr('y', py - 4).text(hv).style('display', null); else hlab.style('display', 'none'); }
+      { // Label at the crosshair: the date under the vertical line, then the value under the horizontal one.
+        const hv = hval(py), cx = x(r.d), right = cx > m.l + (W - m.l - m.r) * 0.6;
+        hlab.attr('x', right ? cx - 6 : cx + 6).attr('text-anchor', right ? 'end' : 'start').attr('y', py - 6 < T0 + 10 ? py + 14 : py - 6)
+          .text(d3.utcFormat('%a %b %-d, %Y')(r.d) + (hv ? ' · ' + hv : '')).style('display', null); }
       setHover(d3.utcFormat('%Y-%m-%d')(r.d));
       showReadings(r);
     })
