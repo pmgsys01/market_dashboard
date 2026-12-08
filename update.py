@@ -82,14 +82,35 @@ def iso(d):
 
 
 # ---------------------------------------------------------------- prices
+def closed_through():
+    """Latest date whose US market close (4:00pm New York, plus 10 minutes) has passed. A bar for a later date is
+    still forming during the session (FMP serves it with partial volume and the latest trade), so it's never stored."""
+    from zoneinfo import ZoneInfo
+    now = dt.datetime.now(ZoneInfo('America/New_York'))
+    d = now.date() if now.time() >= dt.time(16, 10) else now.date() - dt.timedelta(days=1)
+    return d.isoformat()
+
+
+def factor_after(adj, d):
+    """Product of the logged rescale factors that apply to date d (those with through >= d)."""
+    f = 1.0
+    for through, k in adj:
+        if d <= through:
+            f *= k
+    return f
+
+
 def update_prices():
     """Dividend-adjusted closes and volume (FMP), appended to data/obs/daily/prices. When FMP's adjusted history
     has changed since the last run (a dividend or split), the ratio is logged once in adjustments/close.csv
     instead of rewriting the ticker's history. The ratio is taken on the day before the last stored day, so a
-    revised last close is not mistaken for a dividend."""
+    revised last close is not mistaken for a dividend. The last stored day is fetched again and corrected when
+    FMP's close or volume for it has changed (a bar stored early, before FMP finished the day)."""
     adj = store.prices('close')
-    today = dt.date.today()
-    updates, rescaled, failed = {}, [], []
+    vol = store.prices('volume')
+    factors = store.adjustments()
+    cut = closed_through()
+    updates, rescaled, failed, fixed = {}, [], [], []
     cur = [t for t in holdings() if t in adj.columns]   # former index members are never refetched
     for i, t in enumerate(cur, 1):
         progress('prices', i, len(cur), t)
@@ -99,7 +120,7 @@ def update_prices():
         last = s.index[-1]
         frm = (dt.date.fromisoformat(last) - dt.timedelta(days=10)).isoformat()
         try:
-            rows = fmp('historical-price-eod/dividend-adjusted', symbol=t, **{'from': frm, 'to': iso(today)})
+            rows = fmp('historical-price-eod/dividend-adjusted', symbol=t, **{'from': frm, 'to': cut})
         except Exception as e:  # noqa: BLE001
             failed.append(t)
             if VERBOSE:
@@ -107,25 +128,39 @@ def update_prices():
             continue
         if not rows:
             continue
-        m = {r['date']: r for r in rows}
+        m = {r['date']: r for r in rows if r['date'] <= cut}
         overlap = sorted(d for d in m if d in s.index and d <= last)
+        k = 1.0
         if overlap:
             d0 = overlap[-2] if len(overlap) > 1 else overlap[-1]
             k = m[d0]['adjClose'] / s[d0]
             if abs(k - 1) > 1e-4:
                 rescaled.append((t, last, float(k)))
+            else:
+                k = 1.0
         for d, r in m.items():
             if d > last:
                 updates[(d, t)] = {'close': r['adjClose'], 'volume': r.get('volume')}
+        if len(overlap) > 1 and last in m:   # the last stored day, checked against FMP's finished bar
+            r, v0 = m[last], vol[t].get(last) if t in vol.columns else None
+            moved = abs(r['adjClose'] / (s[last] * k) - 1) > 1e-6
+            vmoved = r.get('volume') is not None and v0 == v0 and v0 is not None and abs(r['volume'] - v0) > 0.5
+            if moved or vmoved:
+                # stored closes are raw; a factor logged through `last` (old or the one just found) applies to it
+                f = factor_after(factors.get(t, []), last) * k
+                updates[(last, t)] = {'close': r['adjClose'] / f, 'volume': r.get('volume')}
+                fixed.append(t)
     store.add_adjustments(rescaled)
     store.write_prices(updates)
-    log(f'prices: +{len({d for d, _ in updates})} days ({len(updates)} rows), {len(rescaled)} rescaled for dividends '
+    log(f'prices through {cut}: +{len({d for d, t in updates if t not in fixed})} days ({len(updates) - len(fixed)} rows), '
+        f'last day corrected for {len(fixed)} {fixed[:10]}, {len(rescaled)} rescaled for dividends '
         f'{[(t, round(float(k), 5)) for t, _, k in rescaled][:10]}, {len(failed)} failed {failed[:15]}')
 
 
 def update_unadjusted_prices():
     """Unadjusted closes (FMP 'light') used for market caps in the valuation panel."""
     px = store.prices('close_unadj')
+    cut = closed_through()
     updates = {}
     cur = [t for t in holdings() if t in px.columns]
     for i, t in enumerate(cur, 1):
@@ -135,20 +170,21 @@ def update_unadjusted_prices():
             continue
         last = s.index[-1]
         try:
-            rows = fmp('historical-price-eod/light', symbol=t, **{'from': last, 'to': iso(dt.date.today())})
+            rows = fmp('historical-price-eod/light', symbol=t, **{'from': last, 'to': cut})
         except Exception:  # noqa: BLE001
             continue
-        for r in rows or []:
-            if r['date'] > last and 'price' in r:
+        for r in rows or []:   # the last stored day too, in case it was stored before FMP finished it
+            if last <= r['date'] <= cut and 'price' in r and (r['date'] > last or abs(r['price'] - s[last]) > 1e-9):
                 updates[(r['date'], t)] = {'close_unadj': r['price']}
     store.write_prices(updates)
-    log(f'unadjusted prices: +{len({d for d, _ in updates})} days ({len(updates)} rows)')
+    log(f'unadjusted prices through {cut}: {len(updates)} rows added or corrected')
 
 
 def update_vix_and_indexes():
     last = max(store.read_daily('vix'))
-    rows = fmp('historical-price-eod/light', symbol='^VIX', **{'from': last, 'to': iso(dt.date.today())}) or []
-    added, revised = store.write_daily('vix', {r['date']: r['price'] for r in rows})
+    cut = closed_through()
+    rows = fmp('historical-price-eod/light', symbol='^VIX', **{'from': last, 'to': cut}) or []
+    added, revised = store.write_daily('vix', {r['date']: r['price'] for r in rows if r['date'] <= cut})
     log(f'VIX: +{added} days, {revised} revised')
 
 
@@ -573,16 +609,23 @@ READY_SOURCES = {'prices': lambda: store.last_price_date('SPY'), 'vix': lambda: 
 
 
 def probe():
-    """Cheap check run before a scheduled update: is there anything to fetch? True when FMP has a newer SPY
-    close than the store, or when a daily source still lags the store's last trading day."""
+    """Cheap check run before a scheduled update: is there anything to fetch? True when FMP has a newer finished
+    SPY bar than the store, when FMP's bar for the store's last day differs from ours (stored before FMP finished
+    it), or when a daily source still lags the store's last trading day."""
     have = store.last_price_date('SPY')
+    cut = closed_through()
     frm = (dt.date.today() - dt.timedelta(days=10)).isoformat()
-    rows = fmp('historical-price-eod/dividend-adjusted', symbol='SPY', **{'from': frm}) or []
+    rows = [r for r in fmp('historical-price-eod/dividend-adjusted', symbol='SPY', **{'from': frm}) or [] if r['date'] <= cut]
     fmp_last = max((r['date'] for r in rows), default='')
+    ours = next((r for r in store.read_csv(store._price_files()[-1]) if r['ticker'] == 'SPY' and r['date'] == have), None)
+    theirs = next((r for r in rows if r['date'] == have), None)
+    differs = bool(ours and theirs and (
+        abs(theirs['adjClose'] / (float(ours['close']) * factor_after(store.adjustments().get('SPY', []), have)) - 1) > 1e-6
+        or (ours['volume'] != '' and theirs.get('volume') is not None and abs(float(ours['volume']) - theirs['volume']) > 0.5)))
     lagging = [k for k, f in READY_SOURCES.items() if k != 'prices' and f() < have]
-    new = fmp_last > have or bool(lagging)
-    log(f'probe: store has SPY through {have}, FMP through {fmp_last}; lagging {lagging} -> '
-        + ('update' if new else 'nothing new'))
+    new = fmp_last > have or differs or bool(lagging)
+    log(f'probe: store has SPY through {have}, FMP through {fmp_last} (closed through {cut})'
+        + ('; FMP changed our last day' if differs else '') + f'; lagging {lagging} -> ' + ('update' if new else 'nothing new'))
     return new
 
 
