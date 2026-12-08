@@ -190,18 +190,41 @@ def update_income():
 
 
 # ---------------------------------------------------------------- macro
+FULL_STAMP = os.path.join(DATA, 'macro/full_refetch.json')  # {series: 'YYYY-MM' of its last full refetch}
+FULL_MACRO = False  # --full-macro: refetch every macro series' whole history now
+
+
 def econ(name, path, years=2):
-    """FMP economic indicator (one call per year; FMP caps each call to about a year)."""
+    """FMP economic indicator (one call per year; FMP caps each call to about a year).
+    Every run refetches the current and previous calendar years, which covers routine revisions.
+    Once a month (first run of the month, or with --full-macro) it refetches the series' whole history,
+    which picks up annual revisions: GDP's September update, CPI/unemployment/claims seasonal factors,
+    the payrolls benchmark. Values are overwritten in place; points FMP doesn't return are kept."""
     fp = os.path.join(DATA, path)
     cur = json.load(open(fp))
     have = {x['date'][:10]: x for x in cur}
+    stamps = json.load(open(FULL_STAMP)) if os.path.exists(FULL_STAMP) else {}
+    month = dt.date.today().strftime('%Y-%m')
+    full = FULL_MACRO or stamps.get(name) != month
     y = dt.date.today().year
-    for yr in range(y - years + 1, y + 1):
+    first = int(min(have)[:4]) if full and have else y - years + 1
+    changed = added = 0
+    for yr in range(first, y + 1):
         for r in fmp('economic-indicators', name=name, **{'from': f'{yr}-01-01', 'to': f'{yr}-12-31'}) or []:
-            have[r['date'][:10]] = r
+            k = r['date'][:10]
+            if k not in have:
+                added += 1
+            elif float(have[k]['value']) != float(r['value']):
+                changed += 1
+            have[k] = r
+        progress(name, yr - first + 1, y - first + 1, yr)
     out = sorted(have.values(), key=lambda x: x['date'], reverse=True)
     json.dump(out, open(fp, 'w'))
-    log(f'{name}: latest {out[0]["date"][:10]}')
+    if full:  # only after every year came back, so a failed run retries the full refetch next time
+        stamps[name] = month
+        json.dump(stamps, open(FULL_STAMP, 'w'), indent=1, sort_keys=True)
+    log(f'{name}: latest {out[0]["date"][:10]}, +{added} new, {changed} revised'
+        + (f' (full refetch from {first})' if full else ''))
 
 
 def update_vxn():
@@ -260,24 +283,32 @@ def update_ppi():
         cells = [f'{vals[f"{y}-{m:02d}"]:g}' if f'{y}-{m:02d}' in vals else 'na' for m in range(1, 13)]
         lines.append(f'FD {y} ' + ' '.join(cells))
     open(fp, 'w').write('\n'.join(lines) + '\n')
-    log(f'PPI: latest {max(vals)}')
+    log(f'PPI: latest {max(vals)} (full PPIFIS history refetched)')
 
 
 def update_cftc():
+    """CFTC Traders in Financial Futures, E-mini S&P 500. Refetches the last 26 weeks on every run, so
+    corrected reports overwrite the saved ones."""
     fp = os.path.join(DATA, 'macro/cftc_es_clean.csv')
     rows = list(csv.reader(open(fp)))
-    head, body = rows[0], rows[1:]
-    last = max(r[0] for r in body)
+    head, body = rows[0], {r[0]: r for r in rows[1:]}
+    since = (dt.date.fromisoformat(max(body)) - dt.timedelta(weeks=26)).isoformat()
     url = ('https://publicreporting.cftc.gov/resource/gpe5-46if.json?cftc_contract_market_code=13874A'
-           f"&$where=report_date_as_yyyy_mm_dd>'{last}T00:00:00'&$order=report_date_as_yyyy_mm_dd")
-    new = get(url.replace(' ', '%20').replace("'", '%27').replace('>', '%3E'))
-    for r in new:
-        body.append([r['report_date_as_yyyy_mm_dd'][:10], r['open_interest_all'], r['lev_money_positions_long'],
-                     r['lev_money_positions_short'], r['asset_mgr_positions_long'], r['asset_mgr_positions_short']])
+           f"&$where=report_date_as_yyyy_mm_dd>'{since}T00:00:00'&$order=report_date_as_yyyy_mm_dd&$limit=5000")
+    got = get(url.replace(' ', '%20').replace("'", '%27').replace('>', '%3E'))
+    added = changed = 0
+    for r in got:
+        row = [r['report_date_as_yyyy_mm_dd'][:10], r['open_interest_all'], r['lev_money_positions_long'],
+               r['lev_money_positions_short'], r['asset_mgr_positions_long'], r['asset_mgr_positions_short']]
+        if row[0] not in body:
+            added += 1
+        elif [float(x) for x in body[row[0]][1:]] != [float(x) for x in row[1:]]:
+            changed += 1
+        body[row[0]] = row
     w = csv.writer(open(fp, 'w', newline=''))
     w.writerow(head)
-    w.writerows(sorted({r[0]: r for r in body}.values()))
-    log(f'CFTC: +{len(new)} weeks')
+    w.writerows(body[k] for k in sorted(body))
+    log(f'CFTC: +{added} weeks, {changed} revised (rechecked since {since}), latest {max(body)}')
 
 
 def update_margin():
@@ -293,14 +324,21 @@ def update_margin():
     mcol = df.columns[0]
     fp = os.path.join(DATA, 'macro/margin_raw.txt')
     have = dict(ln.split() for ln in open(fp) if ln.strip())
-    for _, r in df.iterrows():
+    added = changed = 0
+    span = []
+    for _, r in df.iterrows():  # every month in FINRA's workbook overwrites ours, so revisions are picked up
         try:
             k = pd.to_datetime(str(r[mcol])).strftime('%Y-%m')
-            have[k] = str(int(float(r[dcol])))
+            v = str(int(float(r[dcol])))
         except Exception:  # noqa: BLE001
             continue
+        span.append(k)
+        added += k not in have
+        changed += k in have and have[k] != v
+        have[k] = v
     open(fp, 'w').write(''.join(f'{k} {have[k]}\n' for k in sorted(have)))
-    log(f'margin debt: latest {max(have)}')
+    log(f'margin debt: latest {max(have)}, +{added} new, {changed} revised'
+        + (f' (workbook covers {min(span)} to {max(span)})' if span else ' (workbook had no rows)'))
 
 
 def cboe_pc_day(day):
@@ -439,8 +477,10 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--no-fetch', action='store_true')
     ap.add_argument('--verbose', action='store_true')
+    ap.add_argument('--full-macro', action='store_true', help="refetch every macro series' whole history now")
     a = ap.parse_args()
     VERBOSE = a.verbose
+    FULL_MACRO = a.full_macro
     load_env()
     if not a.no_fetch:
         fetch_all()
