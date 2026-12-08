@@ -1,29 +1,22 @@
-import json,bisect,datetime as dt,csv,os
+import json,bisect,datetime as dt
+import store
 D=lambda s: dt.date.fromisoformat(s)
 # FINRA margin debt (FINRA margin-statistics.xlsx via thetrading.tools CSV; recent months checked against finra.org)
-md={}
-for l in open('macro/margin_raw.txt'):
-    k,v=l.split(); md[k]=float(v)
+mdr=store.read('monthly','margin_debt',released=True); md={k:v for k,(v,r) in mdr.items()}
 ev=[]
 for k,v in md.items():
     y,m=map(int,k.split('-')); p=f'{y-1}-{m:02d}'
     if p in md:
-        ny,nm=(y+1,1) if m==12 else (y,m+1)
-        ev.append((f'{ny:04d}-{nm:02d}-20',k,round(100*(v/md[p]-1),1),round(v/1000)))
+        ev.append((mdr[k][1],k,round(100*(v/md[p]-1),1),round(v/1000)))   # released about the 20th of the next month
 ev.sort(); MK=[e[0] for e in ev]
 # CFTC TFF E-mini S&P 500: leveraged funds net (long - short) as % of open interest; report as of Tuesday, released Friday
 cf=[]
-if os.path.exists('macro/cftc_es_clean.csv'):
-    for r in csv.reader(open('macro/cftc_es_clean.csv')):
-        try: d,oi,ll,ls=r[0],float(r[1]),float(r[2]),float(r[3])
-        except: continue
-        cf.append(((D(d)+dt.timedelta(3)).isoformat(),d,round(100*(ll-ls)/oi,1)))
+OI=store.read('weekly','cftc_oi',released=True); LL=store.read('weekly','cftc_lev_long'); LS=store.read('weekly','cftc_lev_short')
+for d,(oi,rel) in OI.items():
+    if d in LL and d in LS: cf.append((rel,d,round(100*(LL[d]-LS[d])/oi,1)))
 cf.sort(); CK=[e[0] for e in cf]
 # NAAIM Exposure Index (public table, 3-month delay); survey closes Wednesday, published Thursday
-na=[]
-for l in open('macro/naaim_raw.txt'):
-    d,v=l.split(); mo,da,yr=d.split('/'); iso=f'{yr}-{mo}-{da}'
-    na.append(((D(iso)+dt.timedelta(1)).isoformat(),iso,float(v)))
+na=[(rel,d,v) for d,(v,rel) in store.read('weekly','naaim',released=True).items()]
 na.sort(); NK=[e[0] for e in na]
 h=json.load(open('out/history.json'))
 for r in h['rows']:

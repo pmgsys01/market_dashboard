@@ -1,8 +1,7 @@
-import json,glob,bisect
-ff={x['date'][:7]:x['value'] for x in json.load(open('macro/ff.json'))}
-g={}
-for f in sorted(glob.glob('macro/gold_*.json')):
-    for r in json.load(open(f)): g[r['date']]=r['price']
+import json,bisect
+import store
+ff=store.read('monthly','fed_funds')
+g=store.read_daily('gold')
 gk=sorted(g); fk=sorted(ff)
 h=json.load(open('out/history.json'))
 for r in h['rows']:

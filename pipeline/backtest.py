@@ -14,7 +14,7 @@ for v,s in df.groupby('view'):
     y12=o.rolling(252).mean(); x12=(o-o.rolling(63).mean())/o.rolling(252).std()
     sig12=[q(a,b) for a,b in zip(x12,y12)]
     start=next(i for i in range(len(s)) if sig1[i] and sig3[i] and sig12[i])
-    inc=json.load(open('proxy_start.json'))[v][:10]
+    inc=json.load(open('work/proxy_start.json'))[v][:10]
     start=max(start,next(i for i in range(len(s)) if s.date[i]>=inc))
     ret=s.price.pct_change().fillna(0).values
     def run(sig):

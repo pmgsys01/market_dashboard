@@ -9,17 +9,17 @@ because the price tables are gzip-compressed (git can't store just the change) a
 rewrites each ticker's full history. Stored uncompressed, a day costs volume +3 KB, unadjusted prices +2 KB,
 statements +1 KB, adjusted close +2.3 MB (all from rescaling).
 
-## 1. Make the stored data git-friendly
-- [ ] Store `data/store/close`, `volume`, `px_unadj` as plain `.csv` instead of `.csv.gz` (appending a day is then a few KB in git).
-- [ ] Stop rewriting price history on dividends: `update_prices` appends raw rows only, and logs each rescale as one line
-      in `data/store/close_adjustments.csv` (ticker, applied through date, factor).
-- [ ] Add one shared loader that returns the adjusted close (raw × the factors logged after each date), and use it
-      everywhere `close.csv.gz` is read today (`update.py` and the pipeline steps).
-- [ ] Store `income_quarterly.json.gz` as `income_quarterly.jsonl`: one quarter per line, sorted by ticker and date.
-- [ ] Check the other data files for full rewrites that could be appends (econ JSON files, gold, CFTC, put/call, NAAIM);
-      keep row order and number formats stable so unchanged lines stay byte-identical.
-- [ ] Convert the current local data (through Dec 4) once, rebuild, and confirm `history.json`, `scores.json` and
-      `signals.json` match the pre-conversion build exactly.
+## 1. Make the stored data git-friendly (done Dec 7, 2026)
+- [x] Long-format CSV store in `data/obs/` (see README "Data store"): prices split by year, one row per date and
+      ticker; weekly, monthly and quarterly series one row per period with a `released` date; `catalog.csv` lists every series.
+- [x] Stop rewriting price history on dividends: `update_prices` appends raw rows only and logs each rescale in
+      `data/obs/adjustments/close.csv`; the ratio is taken on the day before the last stored day, so a revised
+      last close is no longer mistaken for a dividend.
+- [x] One shared reader and writer, `pipeline/store.py`, used by `update.py` and every pipeline step.
+- [x] Quarterly statements as `data/obs/quarterly/income/YYYY.csv`.
+- [x] Rows sorted and one number format, files rewritten only when their content changes.
+- [x] Converted the data through Dec 4 and rebuilt: `history.json`, `scores.json`, `signals.json` match the
+      pre-conversion build exactly. A full fetch on Dec 7 changed ~550 lines (~25 KB).
 
 ## 2. Stop tracking generated outputs
 - [ ] Add `data/out/` to `.gitignore` and remove it from tracking (`git rm -r --cached data/out`). Every run rebuilds it,

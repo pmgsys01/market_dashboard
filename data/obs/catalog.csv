@@ -1,0 +1,33 @@
+series,frequency,file,source,units,released,description
+close,daily,daily/prices,FMP historical-price-eod/dividend-adjusted,USD,same day,"Daily close per ticker as fetched; adjusted close = close x adjustments/close.csv factors"
+volume,daily,daily/prices,FMP historical-price-eod/dividend-adjusted,shares,same day,Daily volume per ticker
+close_unadj,daily,daily/prices,FMP historical-price-eod/light,USD,same day,Unadjusted close per ticker (market caps in the valuation panel)
+idx_gspc,daily,daily/series,FMP ^GSPC,index,same day,S&P 500 (SPY before Jan 1993); not updated
+idx_dji,daily,daily/series,FMP ^DJI,index,same day,Dow Jones Industrial Average (DIA before Jan 1998); not updated
+idx_ixic,daily,daily/series,FMP ^IXIC,index,same day,Nasdaq Composite (QQQ before Mar 1999); not updated
+idx_rut,daily,daily/series,FMP ^RUT,index,same day,Russell 2000 (IWM before May 2000); not updated
+vix,daily,daily/series,FMP ^VIX,index,same day,Cboe Volatility Index close
+vxn,daily,daily/series,Cboe VXN_History.csv,index,same day,"Cboe Nasdaq-100 Volatility Index close, Sep 2009 on"
+ust10y,daily,daily/series,FMP treasury-rates,percent,same day,10-year Treasury yield
+gold,daily,daily/series,FMP GCUSD,USD per troy ounce,same day,COMEX gold futures settle
+pc_calls,daily,daily/series,Cboe daily market statistics,contracts,same day,"Equity-option call volume, Nov 2006 on"
+pc_puts,daily,daily/series,Cboe daily market statistics,contracts,same day,"Equity-option put volume, Nov 2006 on"
+claims,weekly,weekly/series.csv,FMP initialClaims,persons,week end + 5 days (Thursday),"Initial jobless claims, seasonally adjusted; dated by the week ending Saturday"
+cftc_oi,weekly,weekly/series.csv,CFTC Traders in Financial Futures (13874A),contracts,report date + 3 days (Friday),"E-mini S&P 500 open interest; dated by the Tuesday report date"
+cftc_lev_long,weekly,weekly/series.csv,CFTC Traders in Financial Futures (13874A),contracts,report date + 3 days (Friday),Leveraged funds long
+cftc_lev_short,weekly,weekly/series.csv,CFTC Traders in Financial Futures (13874A),contracts,report date + 3 days (Friday),Leveraged funds short
+cftc_am_long,weekly,weekly/series.csv,CFTC Traders in Financial Futures (13874A),contracts,report date + 3 days (Friday),Asset managers long
+cftc_am_short,weekly,weekly/series.csv,CFTC Traders in Financial Futures (13874A),contracts,report date + 3 days (Friday),Asset managers short
+naaim,weekly,weekly/series.csv,NAAIM public table,percent exposure,survey date + 1 day (Thursday),"NAAIM Exposure Index; free table covers about the latest 2.5 years, ~3 months behind"
+fed_funds,monthly,monthly/series.csv,FMP federalFunds,percent,1st of next month,Effective federal funds rate (monthly average)
+cpi,monthly,monthly/series.csv,FMP CPI,index,15th of next month,Consumer price index
+ppi_fd,monthly,monthly/series.csv,FRED PPIFIS,index,15th of next month,"PPI final demand, Nov 2009 on"
+ppi_fg,monthly,monthly/series.csv,FRED WPSFD49207,index,15th of next month,"PPI finished goods (used through Oct 2010); not updated"
+unrate,monthly,monthly/series.csv,FMP unemploymentRate,percent,first Friday of next month,Unemployment rate
+payrolls,monthly,monthly/series.csv,FMP totalNonfarmPayroll,thousands of jobs,first Friday of next month,Total nonfarm payrolls
+indpro,monthly,monthly/series.csv,FMP industrialProductionTotalIndex,index (2017 = 100),17th of next month,Industrial production
+margin_debt,monthly,monthly/series.csv,FINRA margin-statistics.xlsx,USD millions,20th of next month,Debit balances in customers' securities margin accounts
+gdp,quarterly,quarterly/series.csv,FMP realGDP,USD billions (chained),BEA advance estimate (irregular/gdp_advance_release.csv; else 30th of month after quarter),Real GDP level
+income,quarterly,quarterly/income,FMP income-statement,USD and shares,filingDate column,"Quarterly net income, revenue, diluted shares per ticker"
+gdpnow,irregular,irregular/gdpnow.csv,Atlanta Fed GDPTrackingModelDataAndForecasts.xlsx,percent (annual rate),published column,"Every GDPNow nowcast since Aug 2011, with the quarter it forecasts"
+gdp_advance_release,irregular,irregular/gdp_advance_release.csv,Atlanta Fed TrackRecord sheet,date,,BEA advance-estimate release date per quarter (2011 on)

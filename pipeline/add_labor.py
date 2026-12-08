@@ -1,16 +1,8 @@
 import json, bisect, datetime as dt
+import store
 # Labor market (coincident to lagging): nonfarm payrolls (3-month average change), unemployment rate,
 # Sahm Rule indicator, initial jobless claims (4-week average). Each figure applies from about its release date.
 D = dt.date.fromisoformat
-
-
-def first_friday_after(ym):  # jobs report: first Friday of the next month
-    y, m = int(ym[:4]), int(ym[5:7])
-    y, m = (y + 1, 1) if m == 12 else (y, m + 1)
-    d = dt.date(y, m, 1)
-    while d.weekday() != 4:
-        d += dt.timedelta(days=1)
-    return d.isoformat()
 
 
 def prev_month(ym, k=1):
@@ -20,8 +12,12 @@ def prev_month(ym, k=1):
     return f'{y:04d}-{m:02d}'
 
 
-un = {x['date'][:7]: float(x['value']) for x in json.load(open('macro/unrate.json'))}
-pe = {x['date'][:7]: float(x['value']) for x in json.load(open('macro/payems.json'))}
+# Release dates as stored: the jobs report (first Friday of the next month) for monthly figures,
+# the Thursday after each week for claims.
+unr = store.read('monthly', 'unrate', released=True)
+per = store.read('monthly', 'payrolls', released=True)
+un = {k: v for k, (v, r) in unr.items()}
+pe = {k: v for k, (v, r) in per.items()}
 
 # Payrolls: monthly change in jobs (thousands), averaged over the last 3 months.
 chg = {k: pe[k] - pe[prev_month(k)] for k in pe if prev_month(k) in pe}
@@ -45,7 +41,8 @@ for k in u3:
 
 # Initial jobless claims (weekly, seasonally adjusted), 4-week average; each week (ending Saturday) is
 # released the following Thursday.
-cl = sorted((x['date'][:10], float(x['value'])) for x in json.load(open('macro/claims.json')))
+clr = store.read('weekly', 'claims', released=True)
+cl = sorted((d, v) for d, (v, r) in clr.items())
 claims4 = {}
 for i in range(3, len(cl)):
     w = cl[i - 3:i + 1]
@@ -53,10 +50,10 @@ for i in range(3, len(cl)):
         claims4[cl[i][0]] = round(sum(v for _, v in w) / 4 / 1000, 1)  # thousands
 
 S = {
-    'unr': sorted((first_friday_after(k), k, v) for k, v in un.items()),
-    'jobs3': sorted((first_friday_after(k), k, v) for k, v in jobs3.items()),
-    'sahm': sorted((first_friday_after(k), k, v) for k, v in sahm.items()),
-    'claims4': sorted(((D(k) + dt.timedelta(days=5)).isoformat(), k, v) for k, v in claims4.items()),
+    'unr': sorted((unr[k][1], k, v) for k, v in un.items()),
+    'jobs3': sorted((per[k][1], k, v) for k, v in jobs3.items()),
+    'sahm': sorted((unr[k][1], k, v) for k, v in sahm.items()),
+    'claims4': sorted((clr[k][1], k, v) for k, v in claims4.items()),
 }
 K = {f: [e[0] for e in ev] for f, ev in S.items()}
 h = json.load(open('out/history.json'))

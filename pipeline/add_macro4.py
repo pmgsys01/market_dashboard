@@ -1,10 +1,10 @@
-import json,csv,os
+import json
+import store
 # Put/call: Cboe equity-option put/call (daily put volume / call volume), 5-day average, Nov 2006 on:
 # Cboe's free archive to Oct 2019, then Cboe's daily market statistics pages (same series, fetched by update.py).
 pc={}
-rows=[r for r in csv.reader(open('macro/cboe_equity_pc_clean.csv')) if r and r[0][:2] in('19','20')]
-rows.sort()
-vals=[(r[0],float(r[2])/float(r[1])) for r in rows if float(r[1])>0]
+calls=store.read_daily('pc_calls'); puts=store.read_daily('pc_puts')
+vals=[(d,puts[d]/c) for d,c in calls.items() if c>0 and d in puts]
 for i in range(4,len(vals)):
     pc[vals[i][0]]=(round(sum(v for _,v in vals[i-4:i+1])/5,3),'Cboe')
 h=json.load(open('out/history.json'))

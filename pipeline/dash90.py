@@ -1,13 +1,14 @@
 import json,glob,re
 import pandas as pd, numpy as np
-C=pd.read_csv('store/close.csv.gz',index_col=0)
-V=pd.read_csv('store/volume.csv.gz',index_col=0).reindex(index=C.index,columns=C.columns)
+import store
+C=store.prices('close')   # dividend-adjusted
+V=store.prices('volume').reindex(index=C.index,columns=C.columns)
 C=C[C.index>='1989-01-01']; V=V.reindex(C.index)
 C={k:C[k].dropna().to_dict() for k in C.columns}; V={k:V[k].to_dict() for k in V.columns}
 IDX={}
-for k in ('GSPC','DJI','IXIC','RUT','VIX'):
-    IDX[k]=pd.Series({x['date']:float(x['price']) for x in json.load(open(f'proxy/IDX_{k}.json'))}).sort_index()
-sk=json.load(open('skcb.json'))
+for k in ('GSPC','DJI','IXIC','RUT'):
+    IDX[k]=pd.Series(store.read_daily('idx_'+k.lower()))
+sk=json.load(open('reference/skcb.json'))
 for s in ('SKHY','CBRS'):
     C.setdefault(s,{})
     for dd,p in sk[s]: C[s].setdefault(dd,p)
@@ -28,28 +29,25 @@ PROXY_START={}
 for etf,k in (('SPY','GSPC'),('DIA','DJI'),('QQQ','IXIC'),('IWM','RUT')):
     PROXY_START[etf]=splice(etf,IDX[k].reindex(close.index).ffill().pct_change())
 print('last date',close.index[-1], 'stale:',[c for c in close.columns if pd.isna(close[c].iloc[-1])])
-L=json.load(open('lists.json'))
+L=json.load(open('reference/lists.json'))
 hold0={'SOXX':'AMD AVGO NVDA MU INTC TXN ADI QCOM NXPI MPWR KLAC AMAT LRCX MRVL TSM SKHY TER MCHP ALAB ON ASML ENTG CRDO MTSI TSEM ASX CBRS UMC STM ARM'.split(),
       'QQQ':[x for x in L['qqq'] if x not in ('WBD','EA')],'DIA':L['dia']}
 U=[]
 for k in ('DIA','QQQ','SOXX'):
     for t in hold0[k]:
         if t not in U: U.append(t)
-SP=[t for t in json.load(open('sp500.json'))]
+SP=[t for t in json.load(open('reference/sp500.json'))]
 hold={'SPY':[t for t in SP if t in close.columns and pd.notna(close[t].iloc[-1])],**hold0}; hold['RSP']=hold['SPY']
 for etf in ('RSP','SOXX'):
     ew=close[hold[etf]].pct_change(fill_method=None).mean(axis=1)
     PROXY_START[etf]=splice(etf,ew)
 print('proxy starts',PROXY_START)
-json.dump({k:str(v) for k,v in PROXY_START.items()},open('proxy_start.json','w'))
+json.dump({k:str(v) for k,v in PROXY_START.items()},open('work/proxy_start.json','w'))
 print('SPY universe',len(hold['SPY']),'missing',[t for t in SP if t not in close.columns])
-vix=pd.Series({x['date']:float(x['price']) for x in json.load(open('vix_full.json'))}).sort_index()
-vl=json.load(open('vix_long.json'))
-vix=pd.concat([pd.Series({x['date']:x['price'] for x in vl}),vix]).groupby(level=0).last().sort_index()
-vix=pd.concat([IDX['VIX'],vix]).groupby(level=0).last().sort_index()
+vix=pd.Series(store.read_daily('vix'))   # ^VIX from 1990 (FMP)
 vix=vix.reindex(close.index).ffill()
 # VXN (Cboe Nasdaq-100 volatility, daily from Sep 2009) replaces the VIX on the QQQ tab; before VXN starts, QQQ uses the VIX.
-vxn=pd.read_csv('vxn.csv'); vxn.index=pd.to_datetime(vxn['DATE']).dt.strftime('%Y-%m-%d'); vxn=vxn['CLOSE'].astype(float).sort_index()
+vxn=pd.Series(store.read_daily('vxn'))
 vxn=vxn.reindex(close.index).ffill()
 lin=lambda x,lo,hi: np.clip((x-lo)/(hi-lo)*100,0,100)
 def rsi(p,n=14):

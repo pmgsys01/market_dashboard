@@ -1,7 +1,5 @@
 import json,bisect,datetime as dt
-def nxt(ym):
-    y,m=map(int,ym.split('-')); y,m=(y+1,1) if m==12 else (y,m+1); return y,m
-def rel15(ym): y,m=nxt(ym); return f'{y:04d}-{m:02d}-15'
+import store
 def yoy(s):  # s: {ym: value}
     out={}
     for k,v in s.items():
@@ -12,21 +10,19 @@ def yoy(s):  # s: {ym: value}
             if a in s and b in s: out[k]=round(100*(v/((s[a]+s[b])/2)-1),2)
     return out
 # CPI
-cpi={x['date'][:7]:float(x['value']) for x in json.load(open('fund/cpi.json'))}
+cpi=store.read('monthly','cpi')
 cpiY=yoy(cpi)
 # PPI: finished goods yoy through 2010-10, final demand yoy from 2010-11
-FG={};FD={}
-for ln in open('macro/ppi_src.txt'):
-    p=ln.split()
-    if not p or p[0].startswith('#'): continue
-    for i,v in enumerate(p[2:]):
-        if v!='na': (FG if p[0]=='FG' else FD)[f'{p[1]}-{i+1:02d}']=float(v)
+FG=store.read('monthly','ppi_fg');FD=store.read('monthly','ppi_fd')
 fgY=yoy(FG); fdY=yoy(FD)
 ppiY={k:v for k,v in fgY.items() if k<='2010-10'}; ppiY.update({k:v for k,v in fdY.items() if k>='2010-11'})
 # Unemployment and payrolls moved to add_labor.py (Labor market panel).
-def series(vals,relf):
-    ev=sorted((relf(k),k,v) for k,v in vals.items()); return [e[0] for e in ev],ev
-S={'cpiY':series(cpiY,rel15),'ppiY':series(ppiY,rel15)}
+# each month applies from its release date as stored (about the 15th of the next month)
+REL={**{k:r for k,(v,r) in store.read('monthly','ppi_fg',released=True).items()},**{k:r for k,(v,r) in store.read('monthly','ppi_fd',released=True).items()}}
+CREL={k:r for k,(v,r) in store.read('monthly','cpi',released=True).items()}
+def series(vals,rel):
+    ev=sorted((rel[k],k,v) for k,v in vals.items()); return [e[0] for e in ev],ev
+S={'cpiY':series(cpiY,CREL),'ppiY':series(ppiY,REL)}
 h=json.load(open('out/history.json'))
 for r in h['rows']:
     d=r['date']

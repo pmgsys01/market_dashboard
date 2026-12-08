@@ -30,14 +30,15 @@ jobs:
 
       # update.py is incremental: it fetches only what is newer than data/.
       # The latest data/ is kept in the Actions cache rather than committed daily (~70 MB a day).
+      # The cache key prefix changed to mh-obs- with the move to data/obs/, so caches of the old layout are ignored.
       # Each cached file is used unless the repo's copy was committed after the cache was saved
       # (e.g. a hand-edited or backfilled file), so committed changes to data/ always win.
       - name: Restore data from the last run
         uses: actions/cache/restore@v4
         with:
           path: cached-data
-          key: mh-data-${{ github.run_id }}
-          restore-keys: mh-data-
+          key: mh-obs-${{ github.run_id }}
+          restore-keys: mh-obs-
 
       - name: Merge cached data with the repo's
         run: |
@@ -96,4 +97,4 @@ jobs:
       - uses: actions/cache/save@v4
         with:
           path: cached-data
-          key: mh-data-${{ github.run_id }}
+          key: mh-obs-${{ github.run_id }}

@@ -1,22 +1,22 @@
 import json,glob,os,pickle,numpy as np,pandas as pd,warnings;warnings.filterwarnings('ignore')
 out,idx,px=pickle.load(open('work/dash.pkl','rb'))
 H=int((idx>='1991-01-02').sum()); cal=pd.DatetimeIndex(pd.to_datetime([str(d)[:10] for d in idx]))
-L=json.load(open('lists.json')); SP=json.load(open('sp500.json'))
+import store
+L=json.load(open('reference/lists.json')); SP=json.load(open('reference/sp500.json'))
 soxx='AMD AVGO NVDA MU INTC TXN ADI QCOM NXPI MPWR KLAC AMAT LRCX MRVL TSM TER MCHP ALAB ON ASML ENTG CRDO MTSI TSEM ASX UMC STM ARM'.split()
 stale={'MMC','BK','DAY','PSKY','CTRA','KVUE','AVB','EQR','HOLX','EA','WBD'}
 dual={'GOOG','NWS','FOX'}  # second share class: company totals already counted under GOOGL/NWSA/FOXA
 stale|=dual
 hold={'SPY':[t for t in SP if t not in stale],'QQQ':[t for t in L['qqq'] if t not in stale],'DIA':L['dia'],'SOXX':soxx}
 hold['RSP']=hold['SPY']
-cpi=pd.Series({pd.Timestamp(x['date']):float(x['value']) for x in json.load(open('fund/cpi.json'))}).sort_index()
-t10=pd.Series({pd.Timestamp(x['date']):x['year10'] for x in json.load(open('fund/t10.json')) if x.get('year10') is not None}).sort_index().astype(float)
+cpi=pd.Series({pd.Timestamp(k+'-01'):v for k,v in store.read('monthly','cpi').items()}).sort_index()
+t10=pd.Series({pd.Timestamp(k):v for k,v in store.read_daily('ust10y').items()}).sort_index().astype(float)
 t10=t10.reindex(t10.index.union(cal)).interpolate(method='time').reindex(cal).ffill()
 cpi_d=cpi.reindex(cal,method='ffill')   # CPI known by month start (ignores ~2-week release lag)
 names=sorted(set(sum(hold.values(),[])))
-import gzip
-INC=json.load(gzip.open('store/income_quarterly.json.gz','rt'))
-PXU=pd.read_csv('store/px_unadj.csv.gz',index_col=0)
-ADJ=pd.read_csv('store/close.csv.gz',index_col=0)
+INC=store.read_income()
+PXU=store.prices('close_unadj')
+ADJ=store.prices('close')
 M={};NI={};RV={};E10={};skipped={}
 for t in names:
     if t not in INC or t not in PXU.columns: skipped[t]='missing'; continue

@@ -1,4 +1,5 @@
-import json, csv, bisect, datetime as dt
+import json, bisect, datetime as dt
+import store
 # Output and growth (coincident): real GDP growth, Atlanta Fed GDPNow, industrial production.
 # Each figure applies from about the day it was released, so the chart never shows a number early.
 D = dt.date.fromisoformat
@@ -8,31 +9,18 @@ def qlabel(qe):  # '2026-09-30' -> '2026 Q3'
     return f'{qe[:4]} Q{(int(qe[5:7]) + 2) // 3}'
 
 
-def qend(start):  # FMP dates quarters by their first day: '2026-07-01' -> '2026-09-30'
-    y, m = int(start[:4]), int(start[5:7]) + 2
-    nxt = dt.date(y + (m == 12), 1 if m == 12 else m + 1, 1)
-    return (nxt - dt.timedelta(days=1)).isoformat()
-
-
 # Real GDP, % change from the previous quarter at an annual rate (BEA's headline figure).
-gdp = {qend(x['date'][:10]): float(x['value']) for x in json.load(open('macro/gdp.json'))}
-qs = sorted(gdp)
-gdpQ = {q: round(100 * ((gdp[q] / gdp[p]) ** 4 - 1), 2) for p, q in zip(qs, qs[1:])}
-# BEA advance-estimate dates from the GDPNow workbook (2011 on, including the 2025 shutdown delays);
-# otherwise, or where a listed date is not after the quarter end, the 30th of the month after the quarter.
-rel = {q: r for q, r in csv.reader(open('macro/gdp_release.csv')) if r > q}
-
-
-def gdp_rel(q):
-    if q in rel:
-        return rel[q]
-    d = D(q) + dt.timedelta(days=1)
-    return dt.date(d.year, d.month, 30).isoformat()
+# Each quarter applies from BEA's advance-estimate date as stored (store.gdp_released: the Atlanta Fed's list
+# of release dates from 2011, including the 2025 shutdown delays; else the 30th of the month after the quarter).
+gdpr = store.read('quarterly', 'gdp', released=True)   # {'2026-Q3': (value, released)}
+qs = sorted(gdpr)
+gdpQ = {q: round(100 * ((gdpr[q][0] / gdpr[p][0]) ** 4 - 1), 2) for p, q in zip(qs, qs[1:])}
 
 
 # Industrial production index (Federal Reserve G.17), % change from a year earlier; released about the 16th of
-# the next month (we use the 17th).
-ip = {x['date'][:7]: float(x['value']) for x in json.load(open('macro/indpro.json'))}
+# the next month (stored as the 17th).
+ipr = store.read('monthly', 'indpro', released=True)
+ip = {k: v for k, (v, r) in ipr.items()}
 ipY = {}
 for k, v in ip.items():
     p = f'{int(k[:4]) - 1}{k[4:]}'
@@ -40,18 +28,12 @@ for k, v in ip.items():
         ipY[k] = round(100 * (v / ip[p] - 1), 2)
 
 
-def ip_rel(ym):
-    y, m = int(ym[:4]), int(ym[5:7])
-    y, m = (y + 1, 1) if m == 12 else (y, m + 1)
-    return f'{y:04d}-{m:02d}-17'
-
-
 # GDPNow: the latest published nowcast on each day, for the quarter it was forecasting.
-now = sorted((d, q, float(v)) for d, q, v in csv.reader(open('macro/gdpnow.csv')) if d[:2] == '20')
+now = store.read_gdpnow()
 
 S = {
-    'gdpQ': sorted((gdp_rel(q), qlabel(q), v) for q, v in gdpQ.items()),
-    'ipY': sorted((ip_rel(k), k, v) for k, v in ipY.items()),
+    'gdpQ': sorted((gdpr[q][1], q.replace('-', ' '), v) for q, v in gdpQ.items()),
+    'ipY': sorted((ipr[k][1], k, v) for k, v in ipY.items()),
     'gnow': [(d, qlabel(q), round(v, 2)) for d, q, v in now],
 }
 K = {f: [e[0] for e in ev] for f, ev in S.items()}
