@@ -1,0 +1,12 @@
+{
+  "holdings_min_coverage": 0.9,
+  "members": {
+    "SPY": "sp500",
+    "RSP": "sp500",
+    "DIA": "dow",
+    "QQQ": "ndx",
+    "SOXX": "soxx"
+  },
+  "lookback_days": 400,
+  "coverage_dip_days": 63
+}

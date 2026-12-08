@@ -7,6 +7,7 @@ Fetches only what is new since the last run, straight from each source's API
     export FMP_API_KEY=...        # or put it in .env as FMP_API_KEY=...
     python update.py              # fetch new data + rebuild
     python update.py --no-fetch   # rebuild only
+    python update.py --probe      # is there new data? (used by the scheduled workflow)
 
 Outputs land in data/out/ (history.json, scores.json, signals.json).
 NOTE: written in a sandbox that could not reach these APIs, so the fetchers
@@ -89,8 +90,9 @@ def update_prices():
     adj = store.prices('close')
     today = dt.date.today()
     updates, rescaled, failed = {}, [], []
-    for i, t in enumerate(adj.columns, 1):
-        progress('prices', i, len(adj.columns), t)
+    cur = [t for t in holdings() if t in adj.columns]   # former index members are never refetched
+    for i, t in enumerate(cur, 1):
+        progress('prices', i, len(cur), t)
         s = adj[t].dropna()
         if s.empty:
             continue
@@ -125,8 +127,9 @@ def update_unadjusted_prices():
     """Unadjusted closes (FMP 'light') used for market caps in the valuation panel."""
     px = store.prices('close_unadj')
     updates = {}
-    for i, t in enumerate(px.columns, 1):
-        progress('unadjusted prices', i, len(px.columns), t)
+    cur = [t for t in holdings() if t in px.columns]
+    for i, t in enumerate(cur, 1):
+        progress('unadjusted prices', i, len(cur), t)
         s = px[t].dropna()
         if s.empty:
             continue
@@ -150,12 +153,14 @@ def update_vix_and_indexes():
 
 
 def update_income():
-    """Pull the latest 8 quarters for every holding; merge by period end date."""
+    """Pull the latest 8 quarters for every current holding; merge by period end date."""
     inc = store.read_income()
     keep = INCOME_KEEP
     changed = 0
-    for i, (t, q) in enumerate(inc.items(), 1):
-        progress('quarterly statements', i, len(inc), t)
+    cur = [t for t in holdings() if t in inc]
+    for i, t in enumerate(cur, 1):
+        q = inc[t]
+        progress('quarterly statements', i, len(cur), t)
         try:
             rows = fmp('income-statement', symbol=t, period='quarter', limit=8)
         except Exception:  # noqa: BLE001
@@ -178,48 +183,71 @@ INCOME_KEEP = ('date', 'filingDate', 'acceptedDate', 'period', 'fiscalYear', 're
 
 
 def holdings():
-    """Every ticker the dashboard uses, from data/reference: the S&P 500 (SPY, RSP), QQQ, DIA and SOXX holdings
-    plus the ETFs themselves. Holdings FMP doesn't carry (lists.json no_fmp) are left out."""
-    L = json.load(open(os.path.join(DATA, 'reference/lists.json')))
-    SP = json.load(open(os.path.join(DATA, 'reference/sp500.json')))
-    out = []
-    for t in ETFS + SP + L['qqq'] + L['dia'] + L['soxx']:
-        if t not in out and t not in L.get('no_fmp', []):
-            out.append(t)
+    """Every ticker the daily updates fetch: today's members of each index in data/reference/members (by the FMP
+    symbol that carries their prices) plus the ETFs themselves. Members FMP doesn't carry ('-') are left out."""
+    out = list(ETFS)
+    for idx in sorted(set(store.config()['members'].values())):
+        for _, _, removed, sym in store.members(idx):
+            if removed is None and sym and sym not in out:
+                out.append(sym)
     return out
 
 
-def fmp_history(path, t, start='1990-01-01'):
-    """Full daily history from FMP in 15-year chunks (one call returns at most 5,000 days)."""
-    rows, y0, y1 = {}, int(start[:4]), dt.date.today().year
+def former_windows():
+    """{FMP symbol: (from, to)} for former members that aren't current holdings: their membership years plus
+    config lookback_days before (for 200-day averages and 52-week highs)."""
+    cur, lb, out = set(holdings()), store.config()['lookback_days'], {}
+    for idx in sorted(set(store.config()['members'].values())):
+        for _, added, removed, sym in store.members(idx):
+            if sym and removed and sym not in cur:
+                a = (dt.date.fromisoformat(added) - dt.timedelta(days=lb)).isoformat()
+                f, t = out.get(sym, (a, removed))
+                out[sym] = (min(f, a), max(t, removed))
+    return out
+
+
+def fmp_history(path, t, start='1990-01-01', end=None):
+    """Daily history from FMP in 15-year chunks (one call returns at most 5,000 days)."""
+    end = end or iso(dt.date.today())
+    rows, y0, y1 = {}, int(start[:4]), int(end[:4])
     for y in range(y0, y1 + 1, 15):
-        for r in fmp(path, symbol=t, **{'from': f'{y}-01-01', 'to': f'{min(y + 14, y1)}-12-31'}) or []:
+        frm, to = max(start, f'{y}-01-01'), min(end, f'{min(y + 14, y1)}-12-31')
+        for r in fmp(path, symbol=t, **{'from': frm, 'to': to}) or []:
             rows[r['date']] = r
     return rows
 
 
+EMPTY = os.path.join(DATA, 'state/fmp_empty.json')   # {field: [former-member symbols FMP returned nothing for]}
+
+
 def backfill_new_tickers():
-    """Holdings in data/reference that the store lacks get their whole history: dividend-adjusted closes and
-    volume from 1990, unadjusted closes, and up to 200 quarters of statements. After a list edit this runs
-    once per new ticker; the regular updates carry on from there."""
-    want = holdings()
+    """Tickers the store lacks get their history once: current holdings from 1990, former index members for
+    their membership years (former_windows). Dividend-adjusted closes and volume, unadjusted closes, and up to
+    200 quarters of statements. After a membership edit this runs once per new symbol; the daily updates then
+    carry on for current holdings only."""
+    want = {t: ('1990-01-01', None) for t in holdings()}
+    for t, w in former_windows().items():
+        want.setdefault(t, w)
     have_c, have_u, inc = set(store.tickers('close')), set(store.tickers('close_unadj')), store.read_income()
-    new_c = [t for t in want if t not in have_c]
-    new_u = [t for t in want if t not in have_u and t not in ETFS]   # unadjusted closes are for market caps
-    new_i = [t for t in want if t not in inc and t not in ETFS]
+    # former members FMP had nothing for are recorded in data/state/fmp_empty.json and not asked again
+    gone = json.load(open(EMPTY)) if os.path.exists(EMPTY) else {}
+    skip = lambda f, t: t in want and want[t][1] is not None and t in gone.get(f, [])
+    new_c = [t for t in want if t not in have_c and not skip('close', t)]
+    new_u = [t for t in want if t not in have_u and t not in ETFS and not skip('close_unadj', t)]   # for market caps
+    new_i = [t for t in want if t not in inc and t not in ETFS and not skip('income', t)]
     if not (new_c or new_u or new_i):
-        log('holdings: all tickers in data/reference are in the store')
+        log('holdings: every index member FMP can price is in the store')
         return
     updates, empty = {}, []
     for i, t in enumerate(new_c, 1):
         progress('backfill prices', i, len(new_c), t)
-        rows = fmp_history('historical-price-eod/dividend-adjusted', t)
+        rows = fmp_history('historical-price-eod/dividend-adjusted', t, *want[t])
         empty += [] if rows else [t + ' (prices)']
         for d, r in rows.items():
             updates[(d, t)] = {'close': r['adjClose'], 'volume': r.get('volume')}
     for i, t in enumerate(new_u, 1):
         progress('backfill unadjusted prices', i, len(new_u), t)
-        rows = fmp_history('historical-price-eod/light', t)
+        rows = fmp_history('historical-price-eod/light', t, *want[t])
         empty += [] if rows else [t + ' (unadjusted)']
         for d, r in rows.items():
             if 'price' in r:
@@ -227,20 +255,29 @@ def backfill_new_tickers():
     store.write_prices(updates)
     for i, t in enumerate(new_i, 1):
         progress('backfill statements', i, len(new_i), t)
-        rows = fmp('income-statement', symbol=t, period='quarter', limit=200) or []
+        try:
+            rows = fmp('income-statement', symbol=t, period='quarter', limit=200) or []
+        except Exception:  # noqa: BLE001
+            rows = []
+        f, to = want[t]
+        rows = [r for r in rows if r.get('date') and f <= r['date'] and (to is None or r['date'] <= to)]
         empty += [] if rows else [t + ' (statements)']
         if rows:
             inc[t] = sorted(({k: r.get(k) for k in INCOME_KEEP if k in r} for r in rows),
                             key=lambda x: x['date'], reverse=True)
     if new_i:
         store.write_income(inc)
-    log(f'holdings backfill: prices {new_c}, unadjusted {new_u}, statements for {len(new_i)} tickers'
-        + (f'; FMP returned nothing for {empty}' if empty else ''))
+    have_c, have_u = set(store.tickers('close')), set(store.tickers('close_unadj'))
+    for f, new, have in (('close', new_c, have_c), ('close_unadj', new_u, have_u), ('income', new_i, inc)):
+        gone[f] = sorted(set(gone.get(f, [])) | {t for t in new if t not in have and want[t][1] is not None})
+    store.write_if_changed(EMPTY, json.dumps(gone, indent=0) + '\n')
+    log(f'holdings backfill: prices for {len(new_c)}, unadjusted for {len(new_u)}, statements for {len(new_i)} '
+        f'symbols; FMP returned nothing for {len(empty)}' + (f': {empty[:40]}' if VERBOSE else ''))
 
 
 def check_stale(days=5):
     """Warn about holdings with no close in the last `days` trading days (renamed, delisted, or dropped by FMP):
-    edit data/reference when one appears. Holdings FMP doesn't carry are checked against reference/skcb.json."""
+    edit data/reference/members when one appears. Holdings FMP doesn't carry are checked against reference/skcb.json."""
     close = store.prices('close')
     idx = list(close.index)
     stale = []
@@ -482,6 +519,40 @@ def update_gdpnow():
     log(f'GDPNow: +{len(have) - n0} nowcasts, latest {d} ({have[d][0]}: {float(have[d][1]):.1f}%)')
 
 
+# ---------------------------------------------------------------- schedule support
+READY = os.path.join(DATA, 'state/ready.json')   # {trading day: {source: first UTC time the store had it}}
+READY_SOURCES = {'prices': lambda: store.last_price_date('SPY'), 'vix': lambda: max(store.read_daily('vix')),
+                 'ust10y': lambda: max(store.read_daily('ust10y')), 'put_call': lambda: max(store.read_daily('pc_calls'))}
+
+
+def probe():
+    """Cheap check run before a scheduled update: is there anything to fetch? True when FMP has a newer SPY
+    close than the store, or when a daily source still lags the store's last trading day."""
+    have = store.last_price_date('SPY')
+    frm = (dt.date.today() - dt.timedelta(days=10)).isoformat()
+    rows = fmp('historical-price-eod/dividend-adjusted', symbol='SPY', **{'from': frm}) or []
+    fmp_last = max((r['date'] for r in rows), default='')
+    lagging = [k for k, f in READY_SOURCES.items() if k != 'prices' and f() < have]
+    new = fmp_last > have or bool(lagging)
+    log(f'probe: store has SPY through {have}, FMP through {fmp_last}; lagging {lagging} -> '
+        + ('update' if new else 'nothing new'))
+    return new
+
+
+def record_ready():
+    """Log when each daily source first had the latest trading day (UTC, to the scheduled run that saw it), so
+    the schedule can be set to when the data is really there. Keeps the last 60 trading days."""
+    day = store.last_price_date('SPY')
+    r = json.load(open(READY)) if os.path.exists(READY) else {}
+    now = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%d %H:%M')
+    for k, f in READY_SOURCES.items():
+        for d in sorted(r)[-5:] + [day]:   # also fill in sources that arrived late for recent days
+            if f() >= d:
+                r.setdefault(d, {}).setdefault(k, now)
+    r = {d: r[d] for d in sorted(r)[-60:]}
+    store.write_if_changed(READY, json.dumps(r, indent=1, sort_keys=True) + '\n')
+
+
 def fetch_all():
     if not os.environ.get('FMP_API_KEY'):
         sys.exit('Set FMP_API_KEY (environment or .env file).')
@@ -494,7 +565,7 @@ def fetch_all():
               lambda: econ('realGDP', 'gdp', 'quarterly'),
               lambda: econ('industrialProductionTotalIndex', 'indpro', 'monthly'),
               update_vxn, update_treasury, update_gold, update_ppi, update_cftc, update_margin, update_put_call,
-              update_naaim, check_stale):
+              update_naaim, check_stale, record_ready):
         try:
             f()
         except Exception as e:  # noqa: BLE001
@@ -517,10 +588,17 @@ if __name__ == '__main__':
     ap.add_argument('--no-fetch', action='store_true')
     ap.add_argument('--verbose', action='store_true')
     ap.add_argument('--full-macro', action='store_true', help="refetch every macro series' whole history now")
+    ap.add_argument('--probe', action='store_true', help='only check whether there is new data (sets the new= output in GitHub Actions)')
     a = ap.parse_args()
     VERBOSE = a.verbose
     FULL_MACRO = a.full_macro
     load_env()
+    if a.probe:
+        new = probe()
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+                f.write(f'new={str(new).lower()}\n')
+        sys.exit(0)
     if not a.no_fetch:
         fetch_all()
     rebuild()

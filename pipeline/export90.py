@@ -30,21 +30,23 @@ META={
 'M_vxn':('Momentum','VXN level (Nasdaq-100 volatility)','{:.1f}','35+ → 0, 15 → 100 · VIX before Sep 2009'),
 'M_vxnt':('Momentum','VXN vs its 20-day average','{:+.0f}%','+30% → 0, −20% → 100 · VIX before Sep 2009'),
 }
-H=int((idx>='1991-01-02').sum())
+LAUNCH=json.load(open('work/launch.json'))
+rnd=lambda x: None if pd.isna(x) else round(float(x))
 res={'asof':str(idx[-1]),'views':{}}
 for v,ind in out.items():
+    H=int((idx>=LAUNCH[v]['launch']).sum())   # each tab starts the day its ETF launched
     rows=[];sec={'Trend':[],'Breadth':[],'Momentum':[]}
     for k,(raw,sc) in ind.items():
         cat,label,fmt,rule=META[k]
         sc=pd.Series(sc,index=idx).astype(float)
         r=raw.iloc[-1]
-        disp=f"{int(r[0])} highs / {int(r[1])} lows" if k=='B_hl' else fmt.format(float(r))
-        rows.append(dict(id=k,section=cat,label=label,value=disp,score=round(float(sc.iloc[-1])),w1=round(float(sc.iloc[-6])),m1=round(float(sc.iloc[-22])),rule=rule))
+        disp=None if not isinstance(r,tuple) and pd.isna(r) else f"{int(r[0])} highs / {int(r[1])} lows" if k=='B_hl' else fmt.format(float(r))
+        rows.append(dict(id=k,section=cat,label=label,value=disp,score=rnd(sc.iloc[-1]),w1=rnd(sc.iloc[-6]),m1=rnd(sc.iloc[-22]),rule=rule))
         sec[cat].append(sc)
     hist={}
-    for c,l in sec.items(): hist[c]=pd.concat(l,axis=1).mean(axis=1)
-    hist['Thrust']=pd.concat([pd.Series(ind[k][1],index=idx).astype(float) for k in ('M_wadt','M_upv','M_wspt','M_zbt')],axis=1).mean(axis=1)
-    hist['Overall']=pd.concat([hist['Trend'],hist['Breadth'],hist['Momentum']],axis=1).mean(axis=1)
+    for c,l in sec.items(): hist[c]=pd.concat(l,axis=1).mean(axis=1,skipna=False)   # every signal or no score
+    hist['Thrust']=pd.concat([pd.Series(ind[k][1],index=idx).astype(float) for k in ('M_wadt','M_upv','M_wspt','M_zbt')],axis=1).mean(axis=1,skipna=False)
+    hist['Overall']=pd.concat([hist['Trend'],hist['Breadth'],hist['Momentum']],axis=1).mean(axis=1,skipna=False)
     for k in ('Overall','Trend','Breadth','Momentum','Thrust'):
         s=hist[k]; mu=s.rolling(252,min_periods=200).mean(); sd=s.rolling(252,min_periods=200).std()
         hist['z'+k]=(s-mu)/sd

@@ -4,7 +4,7 @@ Daily scorecard for SPY, RSP, SOXX, QQQ and DIA: trend, breadth and momentum sco
 "where we are" quadrant charts, $1M backtests, holdings valuation (CAPE / P/S with percentile bands),
 macro (fed funds, gold, CPI, PPI), labor market (payrolls, unemployment, Sahm Rule, jobless claims),
 output and growth (real GDP, GDPNow, industrial production), leverage (FINRA margin debt, CFTC hedge-fund futures positioning)
-and sentiment (put/call, NAAIM). History back to 1991.
+and sentiment (put/call, NAAIM). Each ETF's history starts the day it launched.
 
 Live page (Claude artifact): https://claude.ai/artifact/A9mV6H8Dvwqox3xWcAuAz9
 
@@ -23,12 +23,25 @@ The fetchers were written in a sandbox without internet access to these APIs: ru
 
 ## Scheduled updates (GitHub Actions)
 
-`.github/workflows/update.yml` runs Mon–Fri at 22:30 UTC (or by hand from the Actions tab): it runs
-`update.py`, builds `site/index.html` with `site/build.py`, and force-pushes the page and
-`data/out/{history,scores,signals}.json` to the `gh-pages` branch, which GitHub Pages serves.
-It needs a repository secret `FMP_API_KEY`. The fetched data is carried between runs in the
-Actions cache, not committed; when the cache is missing or older than the committed `data/`,
-the run starts from the committed data and catches up.
+`.github/workflows/update.yml` runs on weekdays from the 1pm Pacific close. A quick probe (`update.py --probe`,
+no installs) runs every 20 minutes from 20:00 to 23:40 UTC: as soon as FMP has the day's close, or a daily source
+(VIX, 10-year yield, Cboe put/call) still lags, the run fetches, rebuilds, commits `data/obs` and `data/state` to
+`main` as "Data through YYYY-MM-DD", and publishes the page and `data/out/{history,scores,signals}.json` to the
+`gh-pages` branch, which GitHub Pages serves. Two more runs at 01:30 and 04:30 UTC pick up sources published
+late. `data/state/ready.json` records when each source first had each day, to set the schedule to when the
+data is really there. Run it by hand from the Actions tab (tick *force* to update even when the probe finds
+nothing). It needs a repository secret `FMP_API_KEY`.
+
+**One copy of the data.** The repo on GitHub is the only place daily data is written, and both pages read the
+same published files: GitHub Pages reads its own `data/out/`, and a local copy of `site/index.html` loads them
+from `https://pmgsys01.github.io/market_dashboard/data/out/`. Add `?data=local` to the local page's URL to read
+a local build (`data/out/`, not tracked in git) instead, for testing pipeline changes before they ship.
+
+Working rules:
+- Run `git pull` before local work: the workflow commits to `main` every weekday.
+- Don't commit data from local fetches; the workflow is the only writer of daily data. A data format change is
+  one commit with the code and the converted data together; the next run carries on from it.
+- `python update.py --no-fetch` rebuilds `data/out/` locally for testing.
 
 ## Layout
 
@@ -38,9 +51,11 @@ the run starts from the committed data and catches up.
 | `pipeline/` | Build steps, run in this order from `data/`: dash90 → export90 → build_history90 → backtest → valuation → add_valuation → add_macro → add_macro2 → add_macro3 → add_macro4 → add_macro5 → add_labor → build_signals → build_scores |
 | `pipeline/store.py` | Reads and writes `data/obs/`; the only code that knows the file layout |
 | `data/obs/` | Every observation, as long-format CSV (below). `catalog.csv` lists each series: frequency, source, units, release rule |
-| `data/reference/` | Holdings lists (sp500, lists = QQQ/DIA, universe) and SK Hynix / Cerebras prices |
-| `data/state/` | `full_refetch.json`: the month each FMP macro series last had its whole history refetched |
-| `data/out/` | Outputs the page reads: `history.json`, `scores.json`, `signals.json` |
+| `config.json` | `holdings_min_coverage` (0.90): holdings signals and valuation start on the first day from which FMP prices at least this share of the day's index members; `coverage_dip_days`; the index each ETF holds; `lookback_days` fetched before a former member's first day |
+| `data/reference/members/` | Dated index membership, `ticker,added,removed,fmp` (below) |
+| `data/reference/skcb.json` | SK Hynix / Cerebras prices (SOXX holdings FMP doesn't carry), kept by hand |
+| `data/state/` | `fmp_empty.json`: former members FMP has no data for (not asked again); `full_refetch.json`: the month each FMP macro series last had its whole history refetched; `ready.json`: when each daily source first had each day |
+| `data/out/` | Outputs the page reads: `history.json`, `scores.json`, `signals.json` (built, not tracked; published on `gh-pages`) |
 
 ### Data store (`data/obs/`)
 
@@ -65,7 +80,15 @@ When FMP's adjusted prices change for a dividend or split, `update.py` logs one 
 
 - **Prices, statements, VIX, gold, fed funds, CPI, unemployment, payrolls, 10y yield:** Financial Modeling Prep (Starter plan). Starter can't serve ^NDX, ^SOX or ^TNX; batch quotes are blocked. Each economic-indicator call returns about a year.
 - **Dividends:** FMP's adjusted history changes whenever a stock pays one. `update.py` compares the day before the last stored day with FMP's current value and logs the ratio in `data/obs/adjustments/close.csv`; stored closes are never rewritten.
-- **Survivorship:** breadth and valuation use today's holdings for every past date. RSP and SOXX before launch are equal-weighted survivors.
+- **No data before launch:** each tab starts the day its ETF launched (SPY Jan 1993, DIA Jan 1998, QQQ Mar 1999, SOXX Jul 2001, RSP May 2003); there are no index or survivor stand-ins.
+- **Holdings history:** breadth, McClellan, the advance/decline and up-volume thrusts, and valuation count each day's actual index members, from `data/reference/members/` (`ticker,added,removed,fmp`; a member from `added` up to the day before `removed`; `fmp` names the FMP symbol carrying its prices when that differs, `-` means FMP has none or now uses the ticker for another company):
+  - `sp500.csv` (SPY, RSP): fja05680/sp500 daily snapshots, Jan 1996 to Aug 2026; renames (FB → META ...) from FMP's symbol-change list.
+  - `dow.csv` (DIA): Wikipedia's Dow component history from the Mar 1997 composition.
+  - `ndx.csv` (QQQ): QQQ's Sep 2026 N-PORT holdings walked back through Wikipedia's dated Nasdaq-100 changes (Feb 2007 on); matches all 29 quarterly N-PORT filings since Sep 2019. Disney's 2019 purchase of 21st Century Fox, missing on Wikipedia, is entered by hand.
+  - `soxx.csv` (SOXX): the fund's own holdings at each quarter end from its SEC filings (N-Q / N-CSR schedules Jan 2006 – Jun 2019, N-PORT from Sep 2019), so changes are dated at the next quarter end; each name-to-symbol match was checked against the price implied by the filing.
+  - Tickers later taken by another company (LSI, SNDK, Q ...) get `-` so they aren't priced with the wrong stock.
+  - Keeping them current: add a row (or set `removed`) when an index changes; the next run fetches a new member's history, and the stale-holding warning flags members that stop trading. The one-off builders are in `tools/members/`.
+- **Coverage cutoff:** FMP has no prices for many stocks that left the index before about 2010. Holdings signals start on the first day from which FMP prices at least `holdings_min_coverage` of that day's members (and stays at or above it); valuation needs the same share with usable statements. Dips shorter than `coverage_dip_days` (63 trading days, e.g. a few stale prices) don't reset the start. Before the start, those signals, their section scores and the Overall score are blank: a section score needs all of its signals. Starts today: DIA Nov 1999, SPY/RSP Jul 2015, SOXX Sep 2015, QQQ Dec 2015.
 - **Valuation:** non-USD reporters (TSM, ASML, UMC, ASX, CCEP) and stocks with stale filings are dropped; GOOG, NWS and FOX are excluded so each company counts once.
 - **PPI:** FRED PPIFIS (final demand) from Nov 2010, WPSFD49207 (finished goods) before.
 - **Release timing:** monthly figures apply from about their release date (CPI/PPI 15th of next month, jobs first Friday, margin debt 20th); CFTC from the Friday after each Tuesday report.

@@ -1,12 +1,23 @@
 name: Update data and deploy
 
+# The market closes at 1pm Pacific. From then on a quick probe runs every 20 minutes; the full update runs
+# as soon as FMP has the day's close, and again whenever a daily source (VIX, 10-year yield, Cboe put/call)
+# still lags. Two evening runs pick up anything published late. Cron is in UTC: 20:00-23:40 UTC covers
+# 1:00-4:40pm PDT in summer and 12:00-3:40pm PST in winter (the probe finds nothing new before the close).
+# Each run logs in data/state/ready.json when each source first had the day, to tighten this schedule.
 on:
   schedule:
-    - cron: '30 22 * * 1-5'   # Mon–Fri 22:30 UTC (6:30pm EDT / 5:30pm EST), after FMP has the day's close
+    - cron: '0,20,40 20-23 * * 1-5'   # every 20 minutes around and after the close
+    - cron: '30 1,4 * * 2-6'          # 5:30pm and 8:30pm PST (6:30pm and 9:30pm PDT): late sources
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run the full update even if the probe finds nothing new'
+        type: boolean
+        default: false
 
 permissions:
-  contents: write   # push the built site to gh-pages
+  contents: write   # commit the data to main and publish to gh-pages
 
 concurrency:
   group: update
@@ -18,64 +29,49 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # full history: each data file's last commit time is compared with the cache's
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          cache: pip
 
-      - run: pip install -r requirements.txt
+      # stdlib only, so it runs before installing anything: most scheduled runs stop here
+      - name: Anything new?
+        id: probe
+        env:
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+        run: python update.py --probe
 
-      # update.py is incremental: it fetches only what is newer than data/.
-      # The latest data/ is kept in the Actions cache rather than committed daily (~70 MB a day).
-      # The cache key prefix changed to mh-obs- with the move to data/obs/, so caches of the old layout are ignored.
-      # Each cached file is used unless the repo's copy was committed after the cache was saved
-      # (e.g. a hand-edited or backfilled file), so committed changes to data/ always win.
-      - name: Restore data from the last run
-        uses: actions/cache/restore@v4
-        with:
-          path: cached-data
-          key: mh-obs-${{ github.run_id }}
-          restore-keys: mh-obs-
-
-      - name: Merge cached data with the repo's
-        run: |
-          python - <<'EOF'
-          import os, shutil, subprocess
-          stamp = os.path.join('cached-data', '.saved_at')
-          if not os.path.exists(stamp):
-              print('no cached data: starting from the committed data')
-              raise SystemExit
-          saved = int(open(stamp).read())
-          used, kept = 0, []
-          for root, _, files in os.walk('cached-data'):
-              for f in files:
-                  src = os.path.join(root, f)
-                  rel = os.path.relpath(src, 'cached-data')
-                  if rel == '.saved_at':
-                      continue
-                  dst = os.path.join('data', rel)
-                  t = subprocess.run(['git', 'log', '-1', '--format=%ct', '--', dst], capture_output=True, text=True).stdout.strip()
-                  if os.path.exists(dst) and t and int(t) > saved:
-                      kept.append(rel)
-                      continue
-                  os.makedirs(os.path.dirname(dst), exist_ok=True)
-                  shutil.copy2(src, dst)
-                  used += 1
-          print(f'used {used} cached files; kept the repo copy of {len(kept)} committed since the cache was saved: {kept}')
-          EOF
+      - if: steps.probe.outputs.new == 'true' || inputs.force
+        run: pip install -r requirements.txt
 
       - name: Fetch new data and rebuild
+        if: steps.probe.outputs.new == 'true' || inputs.force
         env:
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
         run: python update.py --verbose
 
+      # The repo on GitHub holds the only copy of the data: each update is one commit on main.
+      - name: Commit data to main
+        if: steps.probe.outputs.new == 'true' || inputs.force
+        run: |
+          set -e
+          git add data/obs data/state
+          if git diff --cached --quiet; then echo 'no data changes'; exit 0; fi
+          asof=$(python -c "import sys;sys.path.insert(0,'pipeline');import store;print(store.last_price_date('SPY'))")
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Data through $asof"
+          for i in 1 2 3; do   # a code push made during the run: rebase onto it and try again
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep 5
+          done
+          echo 'could not push the data commit' >&2; exit 1
+
       - name: Build site
+        if: steps.probe.outputs.new == 'true' || inputs.force
         run: python site/build.py
 
       - name: Deploy to gh-pages
+        if: steps.probe.outputs.new == 'true' || inputs.force
         run: |
           set -e
           mkdir -p _site/data/out
@@ -90,11 +86,3 @@ jobs:
             commit -q -m "Publish dashboard (data through $asof)"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
           echo "Deployed data through $asof" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Save data for the next run
-        run: rm -rf cached-data data/work && cp -r data cached-data && date +%s > cached-data/.saved_at
-
-      - uses: actions/cache/save@v4
-        with:
-          path: cached-data
-          key: mh-obs-${{ github.run_id }}

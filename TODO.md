@@ -21,28 +21,29 @@ statements +1 KB, adjusted close +2.3 MB (all from rescaling).
 - [x] Converted the data through Dec 4 and rebuilt: `history.json`, `scores.json`, `signals.json` match the
       pre-conversion build exactly. A full fetch on Dec 7 changed ~550 lines (~25 KB).
 
-## 2. Stop tracking generated outputs
-- [ ] Add `data/out/` to `.gitignore` and remove it from tracking (`git rm -r --cached data/out`). Every run rebuilds it,
+## 2. Stop tracking generated outputs (done Dec 7, 2026)
+- [x] Add `data/out/` to `.gitignore` and remove it from tracking (`git rm -r --cached data/out`). Every run rebuilds it,
       and the published copy lives on `gh-pages`.
 
-## 3. Workflow: commit the data instead of caching it
-- [ ] Remove the Actions cache steps (restore, merge, save) and the full-history checkout.
-- [ ] After a successful update and rebuild, commit `data/` to `main` as `github-actions[bot]`: "Data through YYYY-MM-DD".
+## 3. Workflow: commit the data instead of caching it (done Dec 7, 2026; runs from the 1pm PT close, see README)
+- [x] Remove the Actions cache steps (restore, merge, save) and the full-history checkout.
+- [x] After a successful update and rebuild, commit `data/` to `main` as `github-actions[bot]`: "Data through YYYY-MM-DD".
       Skip the commit when nothing changed (holidays).
-- [ ] Before pushing, `git pull --rebase` so a code push made during the run doesn't block it; retry once on conflict.
-- [ ] Commit data only when the rebuild succeeded; deploy to `gh-pages` after the commit.
+- [x] Before pushing, `git pull --rebase` so a code push made during the run doesn't block it; retry once on conflict.
+- [x] Commit data only when the rebuild succeeded; deploy to `gh-pages` after the commit.
 
-## 4. One published data source for both pages
-- [ ] Site shim: by default, the local page loads `history`, `scores` and `signals` from
+## 4. One published data source for both pages (done Dec 7, 2026)
+- [x] Site shim: by default, the local page loads `history`, `scores` and `signals` from
       `https://pmgsys01.github.io/market_dashboard/data/out/` (CORS allowed, ~6 MB compressed per load).
       On GitHub Pages it uses the same files via the relative path.
-- [ ] Add `?data=local` to load `data/out/` from a local build instead, for testing pipeline changes before they ship.
+- [x] Add `?data=local` to load `data/out/` from a local build instead, for testing pipeline changes before they ship.
 
-## 5. Working rules and docs
-- [ ] README: the nightly workflow is the only writer of daily data; run `git pull` before local work.
-- [ ] README: a data format change is one commit with the code and the converted data together; the next run carries on from it.
-- [ ] README: local `python update.py --no-fetch` rebuilds `data/out/` for testing; local full fetches are for testing, not for committing.
+## 5. Working rules and docs (done Dec 7, 2026)
+- [x] README: the nightly workflow is the only writer of daily data; run `git pull` before local work.
+- [x] README: a data format change is one commit with the code and the converted data together; the next run carries on from it.
+- [x] README: local `python update.py --no-fetch` rebuilds `data/out/` for testing; local full fetches are for testing, not for committing.
 
 ## 6. Cleanup and follow-up
-- [ ] Remove the committed `.venv/` (`git rm -r --cached .venv`, add it to `.gitignore`).
+- [x] Remove the committed `.venv/` (`git rm -r --cached .venv`, add it to `.gitignore`).
 - [ ] After a week of nightly commits, check growth with `git count-objects -vH` against the 50 KB/day target.
+- [ ] After a week of runs, read `data/state/ready.json` and move the schedule to when every source is ready.

@@ -1,49 +1,51 @@
-import json,glob,re
+import json
 import pandas as pd, numpy as np
 import store
+# No data before an ETF launched: its own-price signals start at launch. Holdings signals (breadth, McClellan,
+# advance/decline thrusts, up-volume) use each day's index members (data/reference/members) and start on the
+# first day from which FMP prices at least config.json holdings_min_coverage of that day's members.
+CFG=store.config(); MIN=CFG['holdings_min_coverage']
 C=store.prices('close')   # dividend-adjusted
 V=store.prices('volume').reindex(index=C.index,columns=C.columns)
-C=C[C.index>='1989-01-01']; V=V.reindex(C.index)
-C={k:C[k].dropna().to_dict() for k in C.columns}; V={k:V[k].to_dict() for k in V.columns}
-IDX={}
-for k in ('GSPC','DJI','IXIC','RUT'):
-    IDX[k]=pd.Series(store.read_daily('idx_'+k.lower()))
 sk=json.load(open('reference/skcb.json'))
-for s in sk:   # holdings FMP doesn't carry (lists.json no_fmp): prices from reference/skcb.json
-    C.setdefault(s,{})
-    for dd,p in sk[s]: C[s].setdefault(dd,p)
-close=pd.DataFrame(C).sort_index(); vol=pd.DataFrame(V).reindex(close.index)
-close=close[close.index>='1989-01-01']
-cal=sorted(set(IDX['GSPC'].index)|set(close['SPY'].dropna().index))
-close=close.reindex(cal); vol=vol.reindex(cal)
-def splice(etf,proxy_ret):
-    x=close[etf]; first=x.first_valid_index(); i0=close.index.get_loc(first)
-    r=proxy_ret.reindex(close.index)
-    vals=x.values.copy()
-    for i in range(i0-1,-1,-1):
-        rr=r.iloc[i+1]
-        vals[i]=vals[i+1]/(1+rr) if pd.notna(rr) else vals[i+1]
-    close[etf]=vals
-    return first
-PROXY_START={}
-for etf,k in (('SPY','GSPC'),('DIA','DJI'),('QQQ','IXIC'),('IWM','RUT')):
-    PROXY_START[etf]=splice(etf,IDX[k].reindex(close.index).ffill().pct_change())
-print('last date',close.index[-1], 'stale:',[c for c in close.columns if pd.isna(close[c].iloc[-1])])
-L=json.load(open('reference/lists.json'))
-hold0={'SOXX':L['soxx'],
-      'QQQ':[x for x in L['qqq'] if x not in ('WBD','EA')],'DIA':L['dia']}
-U=[]
-for k in ('DIA','QQQ','SOXX'):
-    for t in hold0[k]:
-        if t not in U: U.append(t)
-SP=[t for t in json.load(open('reference/sp500.json'))]
-hold={'SPY':[t for t in SP if t in close.columns and pd.notna(close[t].iloc[-1])],**hold0}; hold['RSP']=hold['SPY']
-for etf in ('RSP','SOXX'):
-    ew=close[hold[etf]].pct_change(fill_method=None).mean(axis=1)
-    PROXY_START[etf]=splice(etf,ew)
-print('proxy starts',PROXY_START)
-json.dump({k:str(v) for k,v in PROXY_START.items()},open('work/proxy_start.json','w'))
-print('SPY universe',len(hold['SPY']),'missing',[t for t in SP if t not in close.columns])
+for s in sk:   # holdings FMP doesn't carry: prices from reference/skcb.json
+    x=pd.Series(dict(sk[s]))
+    C[s]=C[s].combine_first(x) if s in C.columns else x
+C=C.sort_index(); C=C[C.index>='1989-01-01']; V=V.reindex(index=C.index,columns=C.columns)
+GSPC=pd.Series(store.read_daily('idx_gspc'))   # trading calendar before SPY's launch (for members' lookbacks)
+cal=sorted(set(GSPC.index[GSPC.index>='1989-01-01'])|set(C['SPY'].dropna().index))
+close=C.reindex(cal); vol=V.reindex(cal)
+zero=[c for c in close.columns if (close[c]<=0).any()]
+close=close.where(close>0)   # a few delisted stocks carry 0 closes in FMP's data: treat as missing
+print('tickers with nonpositive closes (dropped those days):',zero)
+print('last date',close.index[-1])
+ETF=['SPY','RSP','SOXX','QQQ','DIA']
+LAUNCH={v:close[v].first_valid_index() for v in ETF+['IWM']}
+dates=pd.Index(close.index)
+def membership(etf):
+    """(member mask date x symbol, members per day, priced members per day) from the dated membership file."""
+    M={}; n=pd.Series(0,index=dates); npx=pd.Series(0,index=dates)
+    have=close.ffill(limit=5).notna()
+    for tkr,added,removed,sym in store.etf_members(etf):
+        if sym is None and tkr in sk: sym=tkr
+        on=(dates>=added)&((dates<removed) if removed else True)
+        on=pd.Series(on,index=dates)
+        n+=on
+        if sym is not None and sym in close.columns:
+            M[sym]=(M[sym]|on) if sym in M else on
+            npx+=on&have[sym]
+    return pd.DataFrame(M),n,npx
+MEM={}; HSTART={}; COV={}
+for v in ETF:
+    M,n,npx=membership(v)
+    cov=(npx/n.replace(0,np.nan)).fillna(0)
+    i0=store.coverage_start((cov<MIN).values,CFG['coverage_dip_days'])   # see store.coverage_start
+    start=None if i0 is None else dates[i0]
+    MEM[v]=M; COV[v]=cov
+    HSTART[v]=max(start,LAUNCH[v]) if start is not None else None
+    print(v,'launch',LAUNCH[v],'holdings from',HSTART[v],'members today',int(n.iloc[-1]),'coverage today %.3f'%cov.iloc[-1])
+json.dump({v:{'launch':LAUNCH[v],'holdings':HSTART[v],'coverage':round(float(COV[v].iloc[-1]),4)} for v in ETF},
+          open('work/launch.json','w'))
 vix=pd.Series(store.read_daily('vix'))   # ^VIX from 1990 (FMP)
 vix=vix.reindex(close.index).ffill()
 # VXN (Cboe Nasdaq-100 volatility, daily from Sep 2009) replaces the VIX on the QQQ tab; before VXN starts, QQQ uses the VIX.
@@ -56,9 +58,14 @@ def rsi(p,n=14):
     return 100-100/(1+au/al)
 spy=close['SPY']
 rsp_spy=close['RSP']/spy; iwm_spy=close['IWM']/spy
+HOLD_IND={'B_20','B_50','B_200','B_ad','B_hl','B_ew','B_rise','M_mco','M_msi','M_upv','M_wadt','M_zbt'}
 out={}
-for v,H in hold.items():
-    P=close[v]; h=close[H]; hv=vol.reindex(columns=H)
+for v in ETF:
+    P=close[v]; Mk=MEM[v]; H=list(Mk.columns); h=close[H]; hv=vol[H]
+    hs=HSTART[v]
+    live=pd.Series(dates>=hs,index=dates) if hs is not None else pd.Series(False,index=dates)
+    Mk=Mk.astype(bool).mul(live,axis=0).astype(bool)   # count members only from the holdings start
+    on=lambda x: x.where(Mk)              # keep a per-stock reading only on days the stock is a member
     ma50=P.rolling(50).mean(); ma200=P.rolling(200).mean()
     ind={}
     # TREND
@@ -73,21 +80,22 @@ for v,H in hold.items():
         r=(P/spy); x=r/r.shift(50)-1; ind['T_rs']=(x*100, lin(x,-.10,.10))
     # BREADTH
     for n,k in ((20,'B_20'),(50,'B_50'),(200,'B_200')):
-        ma=h.rolling(n).mean(); valid=ma.notna()&h.notna()
-        x=((h>ma)&valid).sum(1)/valid.sum(1)*100; ind[k]=(x,x)
-    ch=h.diff(); A=(ch>0).sum(1); Dn=(ch<0).sum(1)
+        ma=h.rolling(n).mean(); valid=ma.notna()&h.notna()&Mk
+        x=((h>ma)&valid).sum(axis=1)/valid.sum(axis=1)*100; ind[k]=(x,x)
+    ch=h.diff()
+    A=((ch>0)&Mk).sum(axis=1).where(live); Dn=((ch<0)&Mk).sum(axis=1).where(live)
     net=(A-Dn).rolling(20).sum()/(A+Dn).rolling(20).sum()
     ind['B_ad']=(net*100, lin(net,-.5,.5))
     hi252=h.rolling(252,min_periods=60).max(); lo252=h.rolling(252,min_periods=60).min()
-    nh=(h>=hi252).astype(int).rolling(10).max().sum(1); nl=(h<=lo252).astype(int).rolling(10).max().sum(1)
+    nh=on((h>=hi252).astype(int).rolling(10).max()).sum(axis=1); nl=on((h<=lo252).astype(int).rolling(10).max()).sum(axis=1)
     x=np.where(nh+nl>0, nh/(nh+nl).replace(0,np.nan)*100, 50); x=pd.Series(x,index=h.index).fillna(50)
     ind['B_hl']=(pd.Series(list(zip(nh,nl)),index=h.index), x)
-    ew=(h/h.shift(50)-1).mean(1); x=ew-(P/P.shift(50)-1)
+    ew=on(h/h.shift(50)-1).mean(axis=1); x=ew-(P/P.shift(50)-1)
     ind['B_ew']=(x*100, lin(x,-.10,.10))
     x=rsp_spy/rsp_spy.shift(50)-1; ind['B_rsp']=(x*100, lin(x,-.05,.05))
     x=iwm_spy/iwm_spy.shift(50)-1; ind['B_iwm']=(x*100, lin(x,-.10,.10))
-    ma50h=h.rolling(50).mean(); valid=ma50h.notna()&ma50h.shift(10).notna()
-    x=((ma50h>ma50h.shift(10))&valid).sum(1)/valid.sum(1)*100; ind['B_rise']=(x,x)
+    ma50h=h.rolling(50).mean(); valid=ma50h.notna()&ma50h.shift(10).notna()&Mk
+    x=((ma50h>ma50h.shift(10))&valid).sum(axis=1)/valid.sum(axis=1)*100; ind['B_rise']=(x,x)
     # MOMENTUM
     x=rsi(P); ind['M_rsi']=(x,x)
     e12=P.ewm(span=12,adjust=False).mean(); e26=P.ewm(span=26,adjust=False).mean(); m=e12-e26; sig=m.ewm(span=9,adjust=False).mean()
@@ -97,7 +105,7 @@ for v,H in hold.items():
     osc=rana.ewm(alpha=.1,adjust=False).mean()-rana.ewm(alpha=.05,adjust=False).mean()
     ind['M_mco']=(osc, lin(osc,-100,100))
     summ=osc.cumsum(); x=summ-summ.shift(10); ind['M_msi']=(x, lin(x,-500,500))
-    upv=(hv*(ch>0)).sum(1); totv=(hv*(ch!=0)).sum(1)
+    upv=on(hv*(ch>0)).sum(axis=1).where(live); totv=on(hv*(ch!=0)).sum(axis=1).where(live)
     x=upv.rolling(5).sum()/totv.rolling(5).sum()*100; ind['M_upv']=(x, lin(x,16.41,77.88))
     x=A.rolling(5).sum()/(A+Dn).rolling(5).sum()*100; ind['M_wadt']=(x, lin(x,19.05,73.66))
     x=(P/P.shift(5)-1)*100; ind['M_wspt']=(x, lin(x,-13.85,10.05))
@@ -111,8 +119,13 @@ for v,H in hold.items():
     else:
         ind['M_vix']=(vix, lin(-vix,-30,-12))
         ind['M_vixt']=((x-1)*100, lin(-x,-1.3,-0.8))
+    for k,(raw,sc) in ind.items():   # nothing before launch; holdings signals only from the holdings start
+        keep=(dates>=LAUNCH[v])&(live.values if k in HOLD_IND else True)
+        if k in ('B_rsp',): keep&=dates>=LAUNCH['RSP']
+        if k in ('B_iwm',): keep&=dates>=LAUNCH['IWM']
+        keep=pd.Series(keep,index=dates)
+        ind[k]=(raw.where(keep), pd.Series(sc,index=dates).where(keep))
     out[v]=ind
-json.dump({'ok':1},open('work/ok.json','w'))
-import pickle; pickle.dump((out,close.index,close[['SPY','RSP','SOXX','QQQ','DIA']]),open('work/dash.pkl','wb'))
+import pickle; pickle.dump((out,close.index,close[ETF]),open('work/dash.pkl','wb'))
 for v,ind in out.items():
-    print(v,{k:round(float(s.iloc[-1]),0) for k,(r,s) in ind.items()})
+    print(v,{k:(None if pd.isna(s.iloc[-1]) else round(float(s.iloc[-1]))) for k,(r,s) in ind.items()})

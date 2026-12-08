@@ -13,8 +13,10 @@ for v,s in df.groupby('view'):
     sig3=[q(a,b) for a,b in zip(x,y)]
     y12=o.rolling(252).mean(); x12=(o-o.rolling(63).mean())/o.rolling(252).std()
     sig12=[q(a,b) for a,b in zip(x12,y12)]
-    start=next(i for i in range(len(s)) if sig1[i] and sig3[i] and sig12[i])
-    inc=json.load(open('work/proxy_start.json'))[v][:10]
+    start=next((i for i in range(len(s)) if sig1[i] and sig3[i] and sig12[i]),None)
+    if start is None:   # no signals yet (holdings history too short): no backtest
+        res[v]=None; print(v,'no signals yet'); continue
+    inc=json.load(open('work/launch.json'))[v]['launch']
     start=max(start,next(i for i in range(len(s)) if s.date[i]>=inc))
     ret=s.price.pct_change().fillna(0).values
     def run(sig):
@@ -45,9 +47,9 @@ for v,s in df.groupby('view'):
     for nm,f,n in [('buy&hold',bh,0),('σ-1yr',f1,n1),('3M',f3,n3),('12M',f12,n12)]:
         e,c,dd=stats(f); print(f'   {nm:9s} end ${e/1e6:.2f}M  CAGR {c*100:.1f}%  maxDD {dd*100:.0f}%  trades {n}')
 # write into rows
-m={v:{dt:(r['bh'][i],r['f1'][i],r['f3'][i],r['f12'][i]) for i,dt in enumerate(r['dates'])} for v,r in res.items()}
+m={v:{dt:(r['bh'][i],r['f1'][i],r['f3'][i],r['f12'][i]) for i,dt in enumerate(r['dates'])} for v,r in res.items() if r}
 for row in d['rows']:
-    a,b,c,e=m[row['view']][row['date']]
+    a,b,c,e=m[row['view']][row['date']] if row['view'] in m else (None,)*4
     row['fund12M']=None if e is None else round(e)
     row['fundHold']=None if a is None else round(a); row['fundSig1Y']=None if b is None else round(b); row['fund3M']=None if c is None else round(c)
 json.dump(d,open('out/history.json','w'))

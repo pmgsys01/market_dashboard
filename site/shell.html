@@ -34,7 +34,11 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
 // Minimal stand-in for the dashboard runtime: dash.data / dash.draw / dash.calc / dash.colors.
 (() => {
   const SOURCES = ['history', 'scores', 'signals'];
-  const BASES = ['data/out/', '../data/out/'];   // deployed layout first, then repo layout for local preview
+  // One data source for every copy of the page: the files the scheduled workflow publishes to GitHub Pages.
+  // Add ?data=local to read a local build instead (data/out/ from `python update.py --no-fetch`), for testing.
+  const PUBLISHED = 'https://pmgsys01.github.io/market_dashboard/data/out/';
+  const BASES = location.hostname.endsWith('github.io') ? ['data/out/']
+    : new URLSearchParams(location.search).get('data') === 'local' ? ['data/out/', '../data/out/'] : [PUBLISHED];
   const src = {}, calcs = {}, draws = {};
   let pending = false;
   const redrawAll = () => {

@@ -2,18 +2,26 @@ import json,glob,os,pickle,numpy as np,pandas as pd,warnings;warnings.filterwarn
 out,idx,px=pickle.load(open('work/dash.pkl','rb'))
 H=int((idx>='1991-01-02').sum()); cal=pd.DatetimeIndex(pd.to_datetime([str(d)[:10] for d in idx]))
 import store
-L=json.load(open('reference/lists.json')); SP=json.load(open('reference/sp500.json'))
-soxx=[t for t in L['soxx'] if t not in L['no_fmp']]   # no statements for holdings FMP doesn't carry
-stale={'MMC','BK','DAY','PSKY','CTRA','KVUE','AVB','EQR','HOLX','EA','WBD'}
+CFG=store.config(); MIN=CFG['holdings_min_coverage']
+LAUNCH=json.load(open('work/launch.json'))
 dual={'GOOG','NWS','FOX'}  # second share class: company totals already counted under GOOGL/NWSA/FOXA
-stale|=dual
-hold={'SPY':[t for t in SP if t not in stale],'QQQ':[t for t in L['qqq'] if t not in stale],'DIA':L['dia'],'SOXX':soxx}
-hold['RSP']=hold['SPY']
+def membership(etf):
+    """{FMP symbol: bool array over cal}: the days each stock was in the ETF's index. Members FMP has no prices
+    for get a key of their own ('-ticker') so they count as members without data."""
+    M={}
+    for tkr,added,removed,sym in store.etf_members(etf):
+        if sym in dual: continue
+        sym=sym or '-'+tkr
+        on=np.asarray((cal>=added)&((cal<removed) if removed else True))
+        M[sym]=M[sym]|on if sym in M else on
+    return M
+ETF=['SPY','RSP','QQQ','DIA','SOXX']
+MEM={v:membership(v) for v in ETF}
 cpi=pd.Series({pd.Timestamp(k+'-01'):v for k,v in store.read('monthly','cpi').items()}).sort_index()
 t10=pd.Series({pd.Timestamp(k):v for k,v in store.read_daily('ust10y').items()}).sort_index().astype(float)
 t10=t10.reindex(t10.index.union(cal)).interpolate(method='time').reindex(cal).ffill()
 cpi_d=cpi.reindex(cal,method='ffill')   # CPI known by month start (ignores ~2-week release lag)
-names=sorted(set(sum(hold.values(),[])))
+names=sorted(set().union(*MEM.values()))
 INC=store.read_income()
 PXU=store.prices('close_unadj')
 ADJ=store.prices('close')
@@ -66,10 +74,13 @@ for t in names:
     good=fresh&np.isfinite(mc)&(mc>0)
     M[t]=np.where(good,mc,np.nan); NI[t]=np.where(good,ni,np.nan); RV[t]=np.where(good,rv,np.nan); E10[t]=np.where(good,e*cpi_d.values,np.nan)
 print('usable',len(M),'skipped',len(skipped),{k:v for k,v in skipped.items()})
-res={}
-for v,hl in hold.items():
-    ts=[t for t in hl if t in M]
-    m=np.vstack([M[t] for t in ts]); ni=np.vstack([NI[t] for t in ts]); rv=np.vstack([RV[t] for t in ts]); e=np.vstack([E10[t] for t in ts])
+nonusd={t for t,r in skipped.items() if r=='non-USD'}   # left out by design, not counted as missing
+res={}; VSTART={}
+for v in ETF:
+    ts=[t for t in MEM[v] if t in M]
+    on=lambda D: np.vstack([np.where(MEM[v][t],D[t],np.nan) for t in ts])   # a stock counts only while a member
+    m=on(M); ni=on(NI); rv=on(RV); e=on(E10)
+    active=np.vstack([MEM[v][t] for t in MEM[v] if t not in nonusd]).sum(0)
     okp=np.isfinite(m)&np.isfinite(ni); oks=np.isfinite(m)&np.isfinite(rv); okc=np.isfinite(m)&np.isfinite(e)
     if v=='RSP':
         pe=1/np.nanmean(np.where(okp,ni/m,np.nan),0); ps=1/np.nanmean(np.where(oks,rv/m,np.nan),0); cape=1/np.nanmean(np.where(okc,e/m,np.nan),0)
@@ -78,13 +89,21 @@ for v,hl in hold.items():
         ps=np.nansum(np.where(oks,m,0),0)/np.nansum(np.where(oks,rv,0),0)
         cape=np.nansum(np.where(okc,m,0),0)/np.nansum(np.where(okc,e,0),0)
     cnt=okp.sum(0); ccnt=okc.sum(0)
-    pe=np.where((cnt>=max(5,0.3*len(ts)))&(pe>0)&(pe<1000),pe,np.nan)
-    ps=np.where(oks.sum(0)>=max(5,0.3*len(ts)),ps,np.nan)
-    cape=np.where((ccnt>=max(5,0.3*len(ts)))&(cape>0)&(cape<1000),cape,np.nan)
+    # valuation starts on the first day from which at least MIN of the day's members have usable statements
+    # and prices (and never before the ETF's launch); CAPE needs 8+ years of statements, so it also needs MIN
+    vcov=cnt/np.maximum(active,1)
+    i0=store.coverage_start(vcov<MIN,CFG['coverage_dip_days'])
+    live=(np.arange(len(cal))>=i0 if i0 is not None else np.zeros(len(cal),bool))&np.asarray(cal>=LAUNCH[v]['launch'])
+    clive=live&(ccnt/np.maximum(active,1)>=MIN)
+    VSTART[v]=str(cal[live][0])[:10] if live.any() else None
+    pe=np.where(live&(pe>0)&(pe<1000),pe,np.nan)
+    ps=np.where(live,ps,np.nan)
+    cape=np.where(clive&(cape>0)&(cape<1000),cape,np.nan)
     gap=np.where(np.isfinite(pe),100/pe-t10.values,np.nan)
     df=pd.DataFrame({'pe':pe,'cape':cape,'ps':ps,'eyGap':gap,'valN':cnt,'capeN':ccnt},index=cal)
     for k in ('pe','cape','ps','eyGap'):
         s=df[k]; df['z_'+k]=(s-s.expanding(1260).mean())/s.expanding(1260).std()
     res[v]=df
+    print(v,'valuation from',VSTART[v],'coverage today %.3f'%vcov[-1],'members today',int(active[-1]))
     last=df.iloc[-1]; print(v,len(ts),{k:(round(float(last[k]),2) if pd.notna(last[k]) else None) for k in df.columns})
-pickle.dump(res,open('work/valuation.pkl','wb'))
+pickle.dump(res,open('work/valuation.pkl','wb')); json.dump(VSTART,open('work/valuation_start.json','w'))

@@ -73,7 +73,7 @@
 <p class="mh-sub">Every signal is scored 0–100: 0 favors the market going down, 100 favors it going up, 50 is neutral. A section's score is the average of its signals; the overall score is the average of the three sections. Daily closes through <span data-draw="asof">—</span>.</p>
 
 <div class="mh-cards dash-skeleton" id="cards" data-draw="cards" data-source="section_scores"></div>
-<p class="mh-sub">Usual order since 1991 (a tendency, not a rule):<br><b class="mh-dn">Slow top:</b> Breadth → Trend (breadth often weakens weeks before the peak)<br><b class="mh-dn">Sudden shock:</b> all three within days, usually Momentum first<br><b class="mh-up">Way back up:</b> Momentum → Breadth → Trend (about 2 weeks, 4 weeks, 1–3 months after the low)<br> The last line on each card says how stretched its score is against its past year: Normal within ±1σ, Stretched high or low from ±1σ, Overbought or Oversold from ±2σ.</p>
+<p class="mh-sub">Usual order (a tendency, not a rule):<br><b class="mh-dn">Slow top:</b> Breadth → Trend (breadth often weakens weeks before the peak)<br><b class="mh-dn">Sudden shock:</b> all three within days, usually Momentum first<br><b class="mh-up">Way back up:</b> Momentum → Breadth → Trend (about 2 weeks, 4 weeks, 1–3 months after the low)<br> The last line on each card says how stretched its score is against its past year: Normal within ±1σ, Stretched high or low from ±1σ, Overbought or Oversold from ±2σ.</p>
 <h2 class="mh-h2" id="where">Where we are</h2>
 <p class="mh-sub">Each chart places a section by its score (up and down) and how stretched that score is: its σ against its own 1-year average (left and right). Corners: Buy, a dip in an uptrend; Hold, strong but stretched; Watch, a selling climax; Sell, a bear-market rally. The 20 dots trace the last 20 trading days, pale for older and full color for recent; hover a dot for its date.</p>
 <div id="quads" class="dash-skeleton" data-draw="quads" data-source="history" style="min-height:300px"></div>
@@ -115,7 +115,7 @@
 
 <details>
 <summary>How the signals are built, and what is left out</summary>
-<p class="mh-sub">The scale for each signal is printed under its name; readings past either end are held at 0 or 100. The small gray dot on each bar is where the score stood a month ago. Breadth, McClellan, up-volume and breadth-thrust signals are computed from each ETF's current holdings: SOXX's 30 from the iShares file of Nov 23, the Dow's 30 and 99 Nasdaq-100 stocks (Electronic Arts and Warner Bros. Discovery have stopped trading and are left out). SPY's and RSP's breadth signals use 492 of the 503 S&amp;P 500 members (11 on the list have no prices since earlier in 2026, mostly after mergers or ticker changes, and are left out), so their breadth readings match; only their trend and momentum, which use each ETF's own price, differ. RSP's equal-weight signal sits near neutral because RSP is itself equal-weighted, and SPY has no strength-against-SPY signal. The same holdings are used for every past day, so earlier index changes are not reflected: further back, breadth leans toward today's survivors and leaves out stocks that later fell out of the index, and stocks that listed later only count from their first trading day. The σ readings show how unusual a score is for that market: today's score minus its average over the past 252 trading days, divided by its standard deviation over the same window. Thrust σ is built in a standard way instead: each of the four raw thrust readings (5-day advance share, 5-day up-volume share, 5-day price change and the 10-day average of the advance share) is turned into standard deviations from its own history since Jan 2016, using only data up to that day; the four are averaged, and that average is standardized again against its own history. So ±1σ, ±2σ and ±3σ mean the same rarity on every tab and in both directions, whatever each signal's thresholds are. Beyond ±1σ is uncommon (the shaded band holds about two-thirds of days) and beyond ±2σ is rare. Scores start Jan 2, 1991, after a year of data to warm up the 200-day and 52-week measures. Before each ETF existed, its price is built from a stand-in's daily returns: the S&amp;P 500 index for SPY (before Jan 1993, price only, no dividends), the Dow for DIA (before 1998), the Nasdaq Composite for QQQ (before 1999; the Nasdaq-100 index isn't available on the current FMP plan), the Russell 2000 for IWM (before 2000), and the equal-weighted average of today's holdings for SOXX (before 2001) and RSP (before 2003). Those last two stand-ins include only companies that survived to today, so they overstate past returns. Going back further makes the survivor issue below larger: in the 1990s, breadth covers fewer stocks (for example only a handful of today's SOXX names), and it leaves out every company that failed or left the index since. RSP vs SPY, IWM vs SPY and the two volatility signals are market-wide and the same on every tab, except QQQ: its volatility signals use VXN, Cboe's Nasdaq-100 volatility index, from Sep 2009 (the VIX before that), scored 35+ → 0 and 15 → 100, the VXN levels at the same points in its history as the VIX's 30 and 12. SOXX uses the VIX: there is no free semiconductor volatility index, and the VIX tracks SOXX's daily moves about as closely as VXN does.</p>
+<p class="mh-sub">The scale for each signal is printed under its name; readings past either end are held at 0 or 100. The small gray dot on each bar is where the score stood a month ago. Breadth, McClellan, up-volume and breadth-thrust signals count each day's actual index members, so past days include the stocks that later failed or left the index: the S&amp;P 500's members since 1996 for SPY and RSP (so their breadth readings match; only their trend and momentum, which use each ETF's own price, differ), the Dow's since 1997 for DIA, the Nasdaq-100's since 2007 for QQQ (dated index changes, checked against every quarterly QQQ filing since 2019), and SOXX's own holdings since 2006 from its quarterly SEC filings (so a change shows up at the next quarter end). A holdings signal starts on the first day from which the price source covers at least 90% of that day's members: Nov 1999 for DIA, Jul 2015 for SPY and RSP, Sep 2015 for SOXX and Dec 2015 for QQQ (many stocks that left these indexes earlier have no price history available). A section score needs all of its signals and the overall score all three sections, so before then they are blank. RSP's equal-weight signal sits near neutral because RSP is itself equal-weighted, and SPY has no strength-against-SPY signal. The σ readings show how unusual a score is for that market: today's score minus its average over the past 252 trading days, divided by its standard deviation over the same window. Thrust σ is built in a standard way instead: each of the four raw thrust readings (5-day advance share, 5-day up-volume share, 5-day price change and the 10-day average of the advance share) is turned into standard deviations from its own history since Jan 2016, using only data up to that day; the four are averaged, and that average is standardized again against its own history. So ±1σ, ±2σ and ±3σ mean the same rarity on every tab and in both directions, whatever each signal's thresholds are. Beyond ±1σ is uncommon (the shaded band holds about two-thirds of days) and beyond ±2σ is rare. There is no data before an ETF existed: each tab starts the day its ETF launched (SPY Jan 1993, DIA Jan 1998, QQQ Mar 1999, SOXX Jul 2001, RSP May 2003), and trend signals start once the 200-day average has a full window. RSP vs SPY, IWM vs SPY and the two volatility signals are market-wide and the same on every tab, except QQQ: its volatility signals use VXN, Cboe's Nasdaq-100 volatility index, from Sep 2009 (the VIX before that), scored 35+ → 0 and 15 → 100, the VXN levels at the same points in its history as the VIX's 30 and 12. SOXX uses the VIX: there is no free semiconductor volatility index, and the VIX tracks SOXX's daily moves about as closely as VXN does.</p>
 <p class="mh-sub">Zweig's and Whaley's thresholds were set on the whole NYSE, roughly 3,000 stocks. With 30 to 135 stocks here, the readings swing harder and reach the thrust and capitulation levels more often, so treat them as a guide rather than an official signal. Left out: VIX term structure, because 3-month VIX data is not available on the current FMP plan; NYSE-wide advance/decline and the Bullish Percent Index, which need exchange-wide and point-and-figure data. The share of holdings with a rising 50-day average stands in for the Bullish Percent Index.</p>
 <p class="mh-sub"><b>Valuation panel.</b> Built from each holding's quarterly earnings and revenue (counted from the day they were filed) and its price before dividend adjustment. CAPE is total market value ÷ 10-year average inflation-adjusted earnings, shown for SPY, DIA and RSP; price-to-sales is shown for QQQ and SOXX, whose profits swing too much for earnings-based measures. The readings line above the panel also shows trailing P/E and the earnings yield minus the 10-year Treasury yield (how much extra stocks earn over bonds; below zero is historically rich). Each comes with σ against its own history. RSP uses the equal-weighted average across stocks. Holdings that report in foreign currencies (TSMC, ASML, UMC, ASE, Coca-Cola Europacific) and about 50 recently listed or unavailable companies are left out. Like breadth, the 1990s figures use today's survivors, so early readings are less reliable. Valuation speaks to returns over the next 5–10 years, not the next few months.</p>
 <p class="mh-sub"><b>Macro panel.</b> The fed funds rate is the monthly average effective rate (the overnight rate the Fed steers), so a mid-month cut appears as a step at the start of that month. Gold is the daily COMEX gold futures settle, which tracks spot gold closely. CPI and PPI are shown as % change from a year earlier. PPI is final demand (today's headline PPI, from FRED) from Nov 2010 and finished goods before that, when final demand didn't exist. These monthly figures step in from about when they were released, the 15th of the next month, so the chart never shows a number before the market could see it; the readings line above each panel names the month each figure describes. They are today's revised figures, not what was first reported. October 2025 was never published because of the government shutdown, so October 2026's CPI change is measured against the average of September and November 2025. All of it is the same on every tab.</p>
@@ -130,7 +130,7 @@
 window.mhView = 'SPY';
 window.mhLabel = (s) => s < 20 ? 'Strongly bearish' : s < 40 ? 'Bearish' : s < 60 ? 'Neutral' : s < 80 ? 'Bullish' : 'Strongly bullish';
 window.mhTone = (s) => s < 40 ? 'mh-dn' : s < 60 ? 'mh-mid' : 'mh-up';
-window.mhSigned = (x) => (x > 0 ? '+' : '') + x;
+window.mhSigned = (x) => (x == null ? '—' : (x > 0 ? '+' : '') + x);
 window.mhEl = (tag, cls, text, attrs) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 dash.calc('section_scores', {
   inputs: ['scores'],
@@ -143,17 +143,17 @@ dash.calc('section_scores', {
       const secs = {};
       for (const s of ['Trend', 'Breadth', 'Momentum']) {
         const rs = scores.filter((r) => r.view === v && r.section === s);
-        const m = (k) => rs.reduce((a, r) => a + Number(r[k]), 0) / rs.length;
+        const m = (k) => (rs.some((r) => r[k] == null) ? null : rs.reduce((a, r) => a + Number(r[k]), 0) / rs.length);
         secs[s] = { now: m('score'), w1: m('score_1w_ago'), m1: m('score_1m_ago') };
       }
-      const o = (k) => (secs.Trend[k] + secs.Breadth[k] + secs.Momentum[k]) / 3;
+      const o = (k) => ([secs.Trend[k], secs.Breadth[k], secs.Momentum[k]].some((y) => y == null) ? null : (secs.Trend[k] + secs.Breadth[k] + secs.Momentum[k]) / 3);
       secs.Overall = { now: o('now'), w1: o('w1'), m1: o('m1') };
       const th = scores.filter((r) => r.view === v && ['M_wadt', 'M_upv', 'M_wspt', 'M_zbt'].includes(r.id));
-      if (th.length) { const t = (k) => th.reduce((a, r) => a + Number(r[k]), 0) / th.length; secs.Thrust = { now: t('score'), w1: t('score_1w_ago'), m1: t('score_1m_ago') }; }
-      for (const s of ['Overall', 'Trend', 'Breadth', 'Momentum', 'Thrust'].filter((s) => secs[s])) {
+      if (th.length) { const t = (k) => (th.some((r) => r[k] == null) ? null : th.reduce((a, r) => a + Number(r[k]), 0) / th.length); secs.Thrust = { now: t('score'), w1: t('score_1w_ago'), m1: t('score_1m_ago') }; }
+      for (const s of ['Overall', 'Trend', 'Breadth', 'Momentum', 'Thrust'].filter((s) => secs[s] && secs[s].now != null)) {
         const x = secs[s];
-        const score = Math.round(x.now);
-        out.push({ view: v, section: s, score, score_1w_ago: Math.round(x.w1), score_1m_ago: Math.round(x.m1), change_1w: score - Math.round(x.w1), change_1m: score - Math.round(x.m1) });
+        const score = Math.round(x.now), R = (y) => (y == null ? null : Math.round(y));
+        out.push({ view: v, section: s, score, score_1w_ago: R(x.w1), score_1m_ago: R(x.m1), change_1w: x.w1 == null ? null : score - R(x.w1), change_1m: x.m1 == null ? null : score - R(x.m1) });
       }
     }
     return out;
@@ -190,7 +190,7 @@ dash.draw('take', (el) => {
   const v = window.mhView;
   const g = (s) => c.data.find((r) => r.view === v && r.section === s);
   const o = g('Overall');
-  if (!o) { el.textContent = '—'; return; }
+  if (!o || ['Trend', 'Breadth', 'Momentum'].some((s) => !g(s))) { el.textContent = v + ' has no score yet: not enough of its holdings history can be priced.'; return; }
   const mark = (s, f, txt) => mhEl('b', null, txt, { 'data-source': 'section_scores', 'data-field': f, 'data-where': 'view=' + v + '&section=' + s });
   const secs = ['Trend', 'Breadth', 'Momentum'].map(g).sort((a, b) => b.score - a.score);
   el.replaceChildren(
@@ -218,8 +218,8 @@ dash.draw('cards', (el) => {
   const fromHist = (s) => {
     if (!zr || zr[s] == null) return null;
     const sc = Math.round(+zr[s]);
-    const at = (k) => { const q = hrs[Math.max(0, ti - k)]; return q && q[s] != null ? Math.round(+q[s]) : sc; };
-    return { score: sc, change_1w: sc - at(5), change_1m: sc - at(21) };
+    const at = (k) => { const q = hrs[ti - k]; return q && q[s] != null ? Math.round(+q[s]) : null; };
+    return { score: sc, change_1w: at(5) == null ? null : sc - at(5), change_1m: at(21) == null ? null : sc - at(21) };
   };
   const quad = (s, r) => mhQuad(s, r, zr, hd, v);
   el.replaceChildren(...['Overall', 'Breadth', 'Trend', 'Momentum'].map((s) => {
@@ -228,8 +228,8 @@ dash.draw('cards', (el) => {
     if (!r) { card.append(mhEl('div', 'k', s), mhEl('div', 'n', '—')); return card; }
     const w = 'view=' + v + '&section=' + s;
     const ch = mhEl('div', 'ch');
-    const d1 = mhEl('span', r.change_1w >= 0 ? 'mh-up' : 'mh-dn', mhSigned(r.change_1w), { 'data-source': 'section_scores', 'data-field': 'change_1w', 'data-where': w });
-    const d2 = mhEl('span', r.change_1m >= 0 ? 'mh-up' : 'mh-dn', mhSigned(r.change_1m), { 'data-source': 'section_scores', 'data-field': 'change_1m', 'data-where': w });
+    const d1 = mhEl('span', r.change_1w == null ? null : r.change_1w >= 0 ? 'mh-up' : 'mh-dn', mhSigned(r.change_1w), { 'data-source': 'section_scores', 'data-field': 'change_1w', 'data-where': w });
+    const d2 = mhEl('span', r.change_1m == null ? null : r.change_1m >= 0 ? 'mh-up' : 'mh-dn', mhSigned(r.change_1m), { 'data-source': 'section_scores', 'data-field': 'change_1m', 'data-where': w });
     ch.append('1 week ', d1, ' · 1 month ', d2);
     card.append(mhEl('div', 'k', s + asOfTxt), mhEl('div', 'n' + (r.score > 50 ? ' mh-up' : r.score < 50 ? ' mh-dn' : ''), String(r.score), { 'data-source': 'section_scores', 'data-field': 'score', 'data-where': w }), mhEl('div', 'lab ' + mhTone(r.score), mhLabel(r.score)), ch);
     const zv = zr ? zr['z' + s] : null;
@@ -409,7 +409,7 @@ dash.draw('hist', (el) => {
   if (!mhState(el, h.status, 'the price and score history')) return;
   const v = window.mhView;
   const parse = d3.utcParse('%Y-%m-%d');
-  const all = h.data.filter((r) => r.view === v).map((r) => ({ d: parse(r.date), price: +r.price, ff: r.ff == null ? null : +r.ff, gold: r.gold == null ? null : +r.gold, cpiY: r.cpiY == null ? null : +r.cpiY, ppiY: r.ppiY == null ? null : +r.ppiY, unr: r.unr == null ? null : +r.unr, unrM: r.unrM, jobs3: r.jobs3 == null ? null : +r.jobs3, jobs3M: r.jobs3M, sahm: r.sahm == null ? null : +r.sahm, sahmM: r.sahmM, claims4: r.claims4 == null ? null : +r.claims4, claims4M: r.claims4M, gdpQ: r.gdpQ == null ? null : +r.gdpQ, gdpQM: r.gdpQM, gnow: r.gnow == null ? null : +r.gnow, gnowM: r.gnowM, ipY: r.ipY == null ? null : +r.ipY, ipYM: r.ipYM, cpiM: r.cpiYM, mdY: r.mdY == null ? null : +r.mdY, mdB: r.mdB, mdM: r.mdM, lev: r.lev == null ? null : +r.lev, levD: r.levD, naaim: r.naaim == null ? null : +r.naaim, pcr: r.pcr == null ? null : +r.pcr, pcrS: r.pcrS, val: { pe: r.pe, cape: r.cape, ps: r.ps, gap: r.eyGap, zpe: r.z_pe, zcape: r.z_cape, zps: r.z_ps, zgap: r.z_eyGap, pcape: r.p_cape, pps: r.p_ps, ppe: r.p_pe, pgap: r.p_eyGap }, fund: { Hold: r.fundHold == null ? null : +r.fundHold, Sig: r.fundSig1Y == null ? null : +r.fundSig1Y, H3: r.fund3M == null ? null : +r.fund3M, H12: r.fund12M == null ? null : +r.fund12M }, zw: r.zweig == null ? null : +r.zweig, wa: r.wadt == null ? null : +r.wadt, Overall: +r.Overall, Trend: +r.Trend, Breadth: +r.Breadth, Momentum: +r.Momentum, Thrust: +r.Thrust, z: { Overall: r.zOverall, Trend: r.zTrend, Breadth: r.zBreadth, Momentum: r.zMomentum, Thrust: r.zThrust } })).sort((a, b) => a.d - b.d);
+  const all = h.data.filter((r) => r.view === v).map((r) => ({ d: parse(r.date), price: +r.price, ff: r.ff == null ? null : +r.ff, gold: r.gold == null ? null : +r.gold, cpiY: r.cpiY == null ? null : +r.cpiY, ppiY: r.ppiY == null ? null : +r.ppiY, unr: r.unr == null ? null : +r.unr, unrM: r.unrM, jobs3: r.jobs3 == null ? null : +r.jobs3, jobs3M: r.jobs3M, sahm: r.sahm == null ? null : +r.sahm, sahmM: r.sahmM, claims4: r.claims4 == null ? null : +r.claims4, claims4M: r.claims4M, gdpQ: r.gdpQ == null ? null : +r.gdpQ, gdpQM: r.gdpQM, gnow: r.gnow == null ? null : +r.gnow, gnowM: r.gnowM, ipY: r.ipY == null ? null : +r.ipY, ipYM: r.ipYM, cpiM: r.cpiYM, mdY: r.mdY == null ? null : +r.mdY, mdB: r.mdB, mdM: r.mdM, lev: r.lev == null ? null : +r.lev, levD: r.levD, naaim: r.naaim == null ? null : +r.naaim, pcr: r.pcr == null ? null : +r.pcr, pcrS: r.pcrS, val: { pe: r.pe, cape: r.cape, ps: r.ps, gap: r.eyGap, zpe: r.z_pe, zcape: r.z_cape, zps: r.z_ps, zgap: r.z_eyGap, pcape: r.p_cape, pps: r.p_ps, ppe: r.p_pe, pgap: r.p_eyGap }, fund: { Hold: r.fundHold == null ? null : +r.fundHold, Sig: r.fundSig1Y == null ? null : +r.fundSig1Y, H3: r.fund3M == null ? null : +r.fund3M, H12: r.fund12M == null ? null : +r.fund12M }, zw: r.zweig == null ? null : +r.zweig, wa: r.wadt == null ? null : +r.wadt, Overall: r.Overall == null ? null : +r.Overall, Trend: r.Trend == null ? null : +r.Trend, Breadth: r.Breadth == null ? null : +r.Breadth, Momentum: r.Momentum == null ? null : +r.Momentum, Thrust: r.Thrust == null ? null : +r.Thrust, z: { Overall: r.zOverall, Trend: r.zTrend, Breadth: r.zBreadth, Momentum: r.zMomentum, Thrust: r.zThrust } })).sort((a, b) => a.d - b.d);
   const n = Math.min(window.mhRange || 63, all.length);
   const maxOff = Math.max(0, all.length - n);
   window.mhOff = Math.max(0, Math.min(window.mhOff || 0, maxOff));
@@ -482,7 +482,7 @@ dash.draw('hist', (el) => {
     const fm = (v) => '$' + (v >= 1e6 ? d3.format('.2~f')(v / 1e6) + 'M' : d3.format(',.0f')(v / 1e3) + 'K');
     svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yF).ticks(4).tickFormat(fm).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
     FK.forEach((k) => svg.append('path').datum(rows).attr('fill', 'none').style('stroke', k[2]).attr('stroke-width', 1.5).style('stroke-dasharray', k[3]).attr('d', d3.line().defined((r) => r.fund[k[0]] != null).x((r) => x(r.d)).y((r) => yF(r.fund[k[0]]))));
-    svg.append('text').attr('class', 'mh-plabel').attr('x', W - m.r).attr('y', P.t - 20).attr('text-anchor', 'end').text('$1M fund from ' + ({ SPY: 'Jan 29, 1993', DIA: 'Jan 20, 1998', QQQ: 'Mar 10, 1999', SOXX: 'Jul 13, 2001', RSP: 'May 1, 2003' }[v] || 'launch') + ' (ETF launch) →');
+    svg.append('text').attr('class', 'mh-plabel').attr('x', W - m.r).attr('y', P.t - 20).attr('text-anchor', 'end').text((() => { const f0 = all.find((r) => r.fund.Hold != null); return f0 ? '$1M fund from ' + d3.utcFormat('%b %-d, %Y')(f0.d) + ' (first day with all signals) →' : 'No $1M fund yet: signals start once enough holdings history can be priced'; })());
   }
   window.mhFK = FK;
   const VK = (v === 'QQQ' || v === 'SOXX') ? { k: 'ps', z: 'zps', name: 'Price-to-sales of holdings', f: d3.format('.2f'), u: '×' } : { k: 'cape', z: 'zcape', name: 'CAPE of holdings (price ÷ 10-yr inflation-adjusted earnings)', f: d3.format('.1f'), u: '' };
@@ -513,7 +513,7 @@ dash.draw('hist', (el) => {
       const zz = sdV ? (lastV.val[VK.k] - avgV) / sdV : 0;
       svg.append('circle').attr('cx', x(lastV.d)).attr('cy', yV(lastV.val[VK.k])).attr('r', 3.5).style('fill', '#22b8cf');
       svg.append('text').attr('class', 'mh-plabel').attr('x', m.l + 4).attr('y', V.t + 12).style('font-weight', 600).style('fill', pct >= 80 ? 'var(--color-bad)' : pct <= 20 ? 'var(--color-ok)' : 'var(--color-fg)')
-        .text(d3.utcFormat('%b %-d, %Y')(lastV.d) + ': ' + VK.f(lastV.val[VK.k]) + VK.u + ' · ' + (zz > 0 ? '+' : '') + zz.toFixed(1) + 'σ vs average · higher than ' + pct + '% of days since 1991');
+        .text(d3.utcFormat('%b %-d, %Y')(lastV.d) + ': ' + VK.f(lastV.val[VK.k]) + VK.u + ' · ' + (zz > 0 ? '+' : '') + zz.toFixed(1) + 'σ vs average · higher than ' + pct + '% of days since ' + d3.utcFormat('%b %Y')(all.find((q) => q.val[VK.k] != null).d));
     }
   } else {
     svg.append('text').attr('class', 'mh-plabel').attr('x', m.l + 8).attr('y', V.t + V.h / 2).text('No valuation data for this period');
@@ -657,7 +657,7 @@ dash.draw('hist', (el) => {
   const tf = rows.length > 800 ? d3.utcFormat('%Y') : rows.length > 130 ? d3.utcFormat("%b '%y") : d3.utcFormat('%b %-d');
   svg.append('g').attr('class', 'ax').attr('transform', 'translate(0,' + B + ')').call(d3.axisBottom(xi).tickValues([...new Set(d3.scaleUtc().domain([rows[0].d, rows[rows.length - 1].d]).ticks(nt).map((t) => Math.min(rows.length - 1, d3.bisector((r) => r.d).left(rows, t))))]).tickFormat((i) => tf(rows[i].d)).tickSize(0).tickPadding(8)).call((g) => g.select('.domain').remove());
   keys.slice().reverse().forEach((k) => {
-    svg.append('path').datum(rows).attr('fill', 'none').style('stroke', col[k]).attr('stroke-width', k === 'Overall' ? 3 : 1.5).style('stroke-dasharray', k === 'Thrust' ? '5 3' : null).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('d', d3.line().x((r) => x(r.d)).y((r) => yS(r[k])));
+    svg.append('path').datum(rows).attr('fill', 'none').style('stroke', col[k]).attr('stroke-width', k === 'Overall' ? 3 : 1.5).style('stroke-dasharray', k === 'Thrust' ? '5 3' : null).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('d', d3.line().defined((r) => r[k] != null).x((r) => x(r.d)).y((r) => yS(r[k])));
   });
   const yZ = d3.scaleLinear().domain([-3.5, 3.5]).range([Z.t + Z.h, Z.t]).clamp(true);
   svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', Z.t - 20).text('Standard deviations (σ) from each score\'s 1-year average');
@@ -708,7 +708,7 @@ dash.draw('hist', (el) => {
       r.fund.Hold != null && ['$1M fund, stay invested: $' + d3.format(',.0f')(r.fund.Hold), 'var(--color-fg-muted)'],
       r.fund.Sig != null && ['1-yr σ signals: $' + d3.format(',.0f')(r.fund.Sig), '#e0a400']]);
     { const key = (v === 'QQQ' || v === 'SOXX') ? 'ps' : 'cape'; const cur = r.val[key]; let rank = null;
-      if (cur != null) { const hist = all.filter((q) => q.d <= r.d && q.val[key] != null).map((q) => q.val[key]); rank = [(key === 'ps' ? 'P/S' : 'CAPE') + ' higher than ' + Math.round(100 * hist.filter((y) => y <= cur).length / hist.length) + '% of days since 1991', null]; }
+      if (cur != null) { const hist = all.filter((q) => q.d <= r.d && q.val[key] != null).map((q) => q.val[key]); rank = [(key === 'ps' ? 'P/S' : 'CAPE') + ' higher than ' + Math.round(100 * hist.filter((y) => y <= cur).length / hist.length) + '% of days since ' + d3.utcFormat('%b %Y')(all.find((q) => q.val[key] != null).d), null]; }
       setRO('V', [['CAPE ' + vs(r.val.cape, 1) + zs(r.val.zcape) + ' · P/E ' + vs(r.val.pe, 1) + zs(r.val.zpe) + ' · P/S ' + vs(r.val.ps, 2) + zs(r.val.zps) + ' · Earnings yield − 10y ' + (r.val.gap == null ? '—' : (r.val.gap > 0 ? '+' : '') + (+r.val.gap).toFixed(2) + ' pts') + zs(r.val.zgap), '#22b8cf'], rank]); }
     setRO('M', [['Fed funds ' + (r.ff == null ? '—' : (+r.ff).toFixed(2) + '%'), '#f08c00'], ['Gold ' + (r.gold == null ? '—' : '$' + d3.format(',.0f')(r.gold)), '#d4af37']]);
     setRO('C', [['CPI ' + pct(r.cpiY) + mon(r.cpiM), '#e64980'], ['PPI ' + pct(r.ppiY), '#9775fa']]);

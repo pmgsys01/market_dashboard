@@ -1,6 +1,0 @@
-{
- "dia": ["GS", "CAT", "MSFT", "HD", "AXP", "SHW", "UNH", "AMGN", "V", "JPM", "MCD", "IBM", "TRV", "AAPL", "BA", "AMZN", "CRM", "JNJ", "HON", "NVDA", "CVX", "MMM", "PG", "WMT", "DIS", "MRK", "CSCO", "KO", "NKE", "VZ"],
- "qqq": ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "GOOG", "AVGO", "META", "TSLA", "ASML", "COST", "MU", "PLTR", "AMD", "NFLX", "CSCO", "AZN", "LRCX", "AMAT", "INTC", "TMUS", "KLAC", "LIN", "SHOP", "PEP", "APP", "ISRG", "AMGN", "TXN", "QCOM", "BKNG", "GILD", "INTU", "PDD", "ADI", "HON", "PANW", "ADBE", "CRWD", "ARM", "VRTX", "CEG", "SBUX", "ADP", "MELI", "CMCSA", "SNPS", "DASH", "MAR", "CDNS", "ORLY", "ABNB", "CTAS", "REGN", "MNST", "MDLZ", "WBD", "MRVL", "CSX", "AEP", "PCAR", "ROST", "NXPI", "IDXX", "ADSK", "FTNT", "TRI", "PYPL", "EA", "BKR", "AXON", "MSTR", "FAST", "WDAY", "EXC", "ROP", "XEL", "TTWO", "FANG", "DDOG", "CTSH", "MCHP", "CCEP", "PAYX", "CPRT", "GEHC", "KDP", "ODFL", "ZS", "TEAM", "VRSK", "KHC", "CSGP", "DXCM", "CHTR", "ON", "BIIB", "LULU", "GFS", "TTD", "CDW"],
- "soxx": ["AMD", "AVGO", "NVDA", "MU", "INTC", "TXN", "ADI", "QCOM", "NXPI", "MPWR", "KLAC", "AMAT", "LRCX", "MRVL", "TSM", "SKHY", "TER", "MCHP", "ALAB", "ON", "ASML", "ENTG", "CRDO", "MTSI", "TSEM", "ASX", "CBRS", "UMC", "STM", "ARM"],
- "no_fmp": ["SKHY", "CBRS"]
-}

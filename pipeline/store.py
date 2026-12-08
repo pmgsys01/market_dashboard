@@ -357,3 +357,53 @@ def write_gdpnow(rows):
 
 def write_gdp_release(pairs):
     write_if_changed(path('irregular', 'gdp_advance_release.csv'), to_csv(['quarter', 'released'], sorted(pairs)))
+
+
+# ----------------------------------------------------------------- configuration and index membership
+REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'reference')
+CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'config.json')
+
+
+def config():
+    """config.json at the repo root: holdings_min_coverage, the index each ETF holds, lookback_days."""
+    import json
+    return json.load(open(CONFIG))
+
+
+def members(index):
+    """Dated membership of an index, from data/reference/members/<index>.csv:
+    [(ticker, added, removed or None, price symbol or None)]. A ticker is a member from `added` up to the day
+    before `removed`. The price symbol is the FMP symbol carrying its history (the ticker itself unless the
+    file names another, e.g. after a rename); None means FMP has no prices for it."""
+    out = []
+    for r in read_csv(os.path.join(REF, 'members', index + '.csv')):
+        sym = None if r['fmp'] == '-' else (r['fmp'] or r['ticker'])
+        out.append((r['ticker'], r['added'], r['removed'] or None, sym))
+    return out
+
+
+def etf_members(etf):
+    return members(config()['members'][etf])
+
+
+def last_price_date(ticker, field='close'):
+    """Latest stored date with a value of `field` for one ticker, reading only the newest year files (fast)."""
+    for fp in reversed(_price_files()):
+        ds = [r['date'] for r in read_csv(fp) if r['ticker'] == ticker and r[field] != '']
+        if ds:
+            return max(ds)
+    return None
+
+
+def coverage_start(bad, min_dip):
+    """Index of the first day signals may use, given a bool array of days below the coverage cutoff: the day
+    after the last run of at least `min_dip` days below it (shorter dips, e.g. a few stale prices, don't reset
+    the start). None if the latest run of bad days reaches today and is that long."""
+    start, run = 0, 0
+    for i, b in enumerate(bad):
+        run = run + 1 if b else 0
+        if run >= min_dip or (b and i < min_dip and run == i + 1):
+            start = i + 1
+    if start >= len(bad):
+        return None
+    return start
