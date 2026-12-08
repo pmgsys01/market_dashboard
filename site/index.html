@@ -647,7 +647,8 @@ dash.draw('hist', (el) => {
       while (bT.length > 4) bT = bT.filter((_, i) => i % 2 === 0);
       const fB = (t) => '$' + (t >= 1000 ? d3.format('~s')(t) : d3.format('~g')(t));
       svg.append('g').selectAll('line').data(bT).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yB).attr('y2', yB).style('stroke', 'var(--cds-chart-grid)');
-      svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yB).tickValues(bT).tickFormat(fB).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+      // Labels just inside the left edge: the left margin is sized for the ETF price labels, too narrow for "$100k".
+      svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisRight(yB).tickValues(bT).tickFormat(fB).tickSize(0).tickPadding(3)).call((g) => g.select('.domain').remove()).call((g) => g.selectAll('text').attr('dy', '-0.35em').style('paint-order', 'stroke').style('stroke', 'var(--color-bg)').style('stroke-width', 3));
       svg.append('path').datum(rows).attr('fill', 'none').style('stroke', BTC).attr('stroke-width', 1.75).attr('stroke-linejoin', 'round').attr('d', d3.line().defined((r) => r.btc != null && r.btc > 0).x((r) => x(r.d)).y((r) => yB(r.btc)));
     }
     if (dv.length) {
