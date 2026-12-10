@@ -29,7 +29,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      # Always the latest main, not the commit the run was queued on: a delayed or re-run job built on
+      # old data rewrites rows a newer data commit already changed, and its rebase then conflicts.
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-python@v5
         with:
