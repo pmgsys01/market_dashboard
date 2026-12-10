@@ -2,7 +2,7 @@
 
 Daily scorecard for SPY, RSP, SOXX, QQQ and DIA: trend, breadth and momentum scores (0–100) with their σ,
 "where we are" quadrant charts, $1M backtests, holdings valuation (CAPE / P/S with percentile bands),
-macro (fed funds, gold, bitcoin, the US dollar index, CPI, PPI), labor market (payrolls, unemployment, Sahm Rule, jobless claims),
+macro (fed funds, gold, bitcoin, the US dollar index, oil, natural gas, uranium, CPI, PPI, PCE), labor market (payrolls, unemployment, Sahm Rule, jobless claims),
 output and growth (real GDP, GDPNow, industrial production), leverage (FINRA margin debt, CFTC hedge-fund futures positioning)
 and sentiment (put/call, NAAIM). Each ETF's history starts the day it launched.
 
@@ -63,7 +63,7 @@ Working rules:
 |---|---|
 | `daily/prices/YYYY.csv` | `date,ticker,close,volume,close_unadj`, 532 tickers from 1990 (`tickers.csv` keeps their order) |
 | `adjustments/close.csv` | `ticker,through,factor`: adjusted close = close × every factor whose `through` is on or after the date |
-| `daily/series/YYYY.csv` | `date,series,value`: vix, vxn, ust10y, gold, btc, dxy, pc_calls, pc_puts, idx_gspc/dji/ixic/rut |
+| `daily/series/YYYY.csv` | `date,series,value`: vix, vxn, ust10y, gold, btc, dxy, wti, brent, natgas, pc_calls, pc_puts, idx_gspc/dji/ixic/rut |
 | `weekly/series.csv` | `date,series,value,released`: claims, cftc_*, naaim |
 | `monthly/series.csv` | `date,series,value,released` (date `YYYY-MM`): fed_funds, cpi, ppi_fd, ppi_fg, unrate, payrolls, indpro, margin_debt |
 | `quarterly/series.csv` | `date,series,value,released` (date `YYYY-Qn`): gdp |
@@ -78,7 +78,8 @@ When FMP's adjusted prices change for a dividend or split, `update.py` logs one 
 
 ## Data sources and quirks
 
-- **Prices, statements, VIX, gold, bitcoin, exchange rates, fed funds, CPI, unemployment, payrolls, 10y yield:** Financial Modeling Prep (Starter plan). Starter can't serve ^NDX, ^SOX, ^TNX or the dollar index (DXY), so DXY is computed from its six exchange rates with ICE's formula; batch quotes are blocked. Each economic-indicator call returns about a year.
+- **Prices, statements, VIX, gold, bitcoin, Brent crude futures, exchange rates, fed funds, CPI, unemployment, payrolls, 10y yield:** Financial Modeling Prep (Starter plan). Starter can't serve ^NDX, ^SOX, ^TNX or the dollar index (DXY), so DXY is computed from its six exchange rates with ICE's formula; batch quotes are blocked. Each economic-indicator call returns about a year.
+- **Oil, natural gas, uranium:** FMP Starter can't serve WTI or natural gas futures, so WTI (Cushing spot, `DCOILWTICO`) and Henry Hub natural gas (`DHHNGSP`) are EIA's daily spot prices from FRED; uranium is the IMF's monthly average spot price (`PURANUSDM`) from FRED, applied from the 15th of the next month.
 - **Dividends:** FMP's adjusted history changes whenever a stock pays one. `update.py` compares the day before the last stored day with FMP's current value and logs the ratio in `data/obs/adjustments/close.csv`; stored closes are never rewritten.
 - **No data before launch:** each tab starts the day its ETF launched (SPY Jan 1993, DIA Jan 1998, QQQ Mar 1999, SOXX Jul 2001, RSP May 2003); there are no index or survivor stand-ins.
 - **Holdings history:** breadth, McClellan, the advance/decline and up-volume thrusts, and valuation count each day's actual index members, from `data/reference/members/` (`ticker,added,removed,fmp`; a member from `added` up to the day before `removed`; `fmp` names the FMP symbol carrying its prices when that differs, `-` means FMP has none or now uses the ticker for another company):

@@ -12,6 +12,9 @@ ust10y,daily,daily/series,FMP treasury-rates,percent,same day,10-year Treasury y
 gold,daily,daily/series,FMP GCUSD,USD per troy ounce,same day,COMEX gold futures settle
 btc,daily,daily/series,FMP BTCUSD,USD,same day,"Bitcoin daily close (00:00 UTC), every calendar day from 2010-07-17 (Mt. Gox opening)"
 dxy,daily,daily/series,"FMP EURUSD, USDJPY, GBPUSD, USDCAD, USDSEK, USDCHF",index,same day,"US Dollar Index computed with the ICE DXY formula from daily exchange rates, from 1999-01-04 (euro launch); FMP Starter can't serve DXY"
+wti,daily,daily/series,FRED DCOILWTICO (EIA),USD per barrel,about 1 day,"WTI crude oil spot price at Cushing, Oklahoma, from 1986; FMP Starter can't serve WTI futures"
+brent,daily,daily/series,FMP BZUSD,USD per barrel,same day,"ICE Brent crude oil futures, front month, from 2006-05-25"
+natgas,daily,daily/series,FRED DHHNGSP (EIA),USD per MMBtu,about 1 day,"Henry Hub natural gas spot price, from 1997; FMP Starter can't serve natural gas futures"
 pc_calls,daily,daily/series,Cboe daily market statistics,contracts,same day,"Equity-option call volume, Nov 2006 on"
 pc_puts,daily,daily/series,Cboe daily market statistics,contracts,same day,"Equity-option put volume, Nov 2006 on"
 claims,weekly,weekly/series.csv,FMP initialClaims,persons,week end + 5 days (Thursday),"Initial jobless claims, seasonally adjusted; dated by the week ending Saturday"
@@ -27,6 +30,7 @@ ppi_fd,monthly,monthly/series.csv,FRED PPIFIS,index,15th of next month,"PPI fina
 ppi_fg,monthly,monthly/series.csv,FRED WPSFD49207,index,15th of next month,"PPI finished goods (used through Oct 2010); not updated"
 pce,monthly,monthly/series.csv,FRED PCEPI,index,last day of next month,"PCE price index (BEA), 1959 on"
 pce_core,monthly,monthly/series.csv,FRED PCEPILFE,index,last day of next month,"Core PCE price index, excluding food and energy (BEA), 1959 on"
+uranium,monthly,monthly/series.csv,FRED PURANUSDM (IMF),USD per pound,15th of next month,"Uranium (U3O8) monthly average spot price, IMF primary commodity prices, from 1992"
 unrate,monthly,monthly/series.csv,FMP unemploymentRate,percent,first Friday of next month,Unemployment rate
 payrolls,monthly,monthly/series.csv,FMP totalNonfarmPayroll,thousands of jobs,first Friday of next month,Total nonfarm payrolls
 indpro,monthly,monthly/series.csv,FMP industrialProductionTotalIndex,index (2017 = 100),17th of next month,Industrial production

@@ -3,7 +3,7 @@
     data/obs/
       catalog.csv                  one line per series: id, frequency, source, units, description
       daily/prices/YYYY.csv        date,ticker,close,volume,close_unadj   (close as fetched; see adjustments)
-      daily/series/YYYY.csv        date,series,value                      (vix, vxn, ust10y, gold, btc, dxy, put/call ...)
+      daily/series/YYYY.csv        date,series,value                      (vix, vxn, ust10y, gold, btc, dxy, wti, brent, natgas, put/call ...)
       weekly/series.csv            date,series,value,released             (claims, CFTC, NAAIM)
       monthly/series.csv           date,series,value,released             (date = YYYY-MM)
       quarterly/series.csv         date,series,value,released             (date = YYYY-Qn)
@@ -117,6 +117,7 @@ RELEASE = {  # series -> period label -> approximate first-publication date
     'fed_funds': _day_of_next_month(1),      # monthly average, known once the month ends
     'cpi': _day_of_next_month(15), 'ppi_fd': _day_of_next_month(15), 'ppi_fg': _day_of_next_month(15),
     'pce': last_day_of_next_month, 'pce_core': last_day_of_next_month,
+    'uranium': _day_of_next_month(15),     # IMF primary commodity prices: monthly averages, mid next month
     'unrate': first_friday_after, 'payrolls': first_friday_after,
     'indpro': _day_of_next_month(17), 'margin_debt': _day_of_next_month(20),
     'claims': _days_after(5),                # week ends Saturday, released the next Thursday

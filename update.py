@@ -480,6 +480,30 @@ def update_pce():
         log(f'{fid}: latest {max(vals)}, +{added} new, {revised} revised')
 
 
+def fred_csv(fid):
+    """{date: value} from a FRED series' full CSV ('.' marks a day with no value and is skipped)."""
+    b = get('https://fred.stlouisfed.org/graph/fredgraph.csv?id=' + fid, as_json=False).decode()
+    return {row[0]: float(row[1]) for row in csv.reader(io.StringIO(b))
+            if len(row) > 1 and row[0][:4].isdigit() and row[1] not in ('', '.')}
+
+
+def update_energy():
+    """Oil, natural gas and uranium for the energy panel. FMP Starter serves ICE Brent futures (BZUSD, from
+    2006-05-25) but not WTI or natural gas futures, so those come from EIA's daily spot prices via FRED: WTI at
+    Cushing (DCOILWTICO, 1986 on) and Henry Hub natural gas (DHHNGSP, 1997 on), full history on every run (EIA
+    revises). Uranium: IMF monthly average spot price (FRED PURANUSDM, 1992 on), stored by month."""
+    v = fmp_daily_closes('BZUSD', since('brent', '2006-05-25'))
+    added, revised = store.write_daily('brent', v)
+    log(f'Brent: +{added} days, {revised} revised')
+    for fid, name in (('DCOILWTICO', 'wti'), ('DHHNGSP', 'natgas')):
+        vals = fred_csv(fid)
+        added, revised = store.write_daily(name, vals)
+        log(f'{fid}: latest {max(vals)}, +{added} days, {revised} revised')
+    vals = {d[:7]: v for d, v in fred_csv('PURANUSDM').items()}
+    added, revised = store.write('monthly', 'uranium', vals)
+    log(f'PURANUSDM: latest {max(vals)}, +{added} new, {revised} revised')
+
+
 def update_cftc():
     """CFTC Traders in Financial Futures, E-mini S&P 500. Refetches the last 26 weeks on every run, so
     corrected reports overwrite the saved ones."""
@@ -665,7 +689,7 @@ def fetch_all():
               lambda: econ('initialClaims', 'claims', 'weekly'),
               lambda: econ('realGDP', 'gdp', 'quarterly'),
               lambda: econ('industrialProductionTotalIndex', 'indpro', 'monthly'),
-              update_vxn, update_treasury, update_gold, update_btc, update_dxy, update_ppi, update_pce, update_cftc, update_margin, update_put_call,
+              update_vxn, update_treasury, update_gold, update_btc, update_dxy, update_energy, update_ppi, update_pce, update_cftc, update_margin, update_put_call,
               update_naaim, check_stale, record_ready):
         try:
             f()
