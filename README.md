@@ -24,10 +24,10 @@ The fetchers were written in a sandbox without internet access to these APIs: ru
 ## Scheduled updates (GitHub Actions)
 
 `.github/workflows/update.yml` runs on weekdays from the 1pm Pacific close. A quick probe (`update.py --probe`,
-no installs) runs every 20 minutes from 20:00 to 23:40 UTC: as soon as FMP has the day's close, or a daily source
+no installs) runs every 20 minutes from 20:07 to 23:47 UTC: as soon as FMP has the day's close, or a daily source
 (VIX, 10-year yield, Cboe put/call) still lags, the run fetches, rebuilds, commits `data/obs` and `data/state` to
 `main` as "Data through YYYY-MM-DD", and publishes the page and `data/out/{history,scores,signals}.json` to the
-`gh-pages` branch, which GitHub Pages serves. Two more runs at 01:30 and 04:30 UTC pick up sources published
+`gh-pages` branch, which GitHub Pages serves. Two more runs at 01:37 and 04:37 UTC pick up sources published
 late. `data/state/ready.json` records when each source first had each day, to set the schedule to when the
 data is really there. Run it by hand from the Actions tab (tick *force* to update even when the probe finds
 nothing). It needs a repository secret `FMP_API_KEY`.

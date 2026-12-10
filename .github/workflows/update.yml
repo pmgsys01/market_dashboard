@@ -2,13 +2,14 @@ name: Update data and deploy
 
 # The market closes at 1pm Pacific. From then on a quick probe runs every 20 minutes; the full update runs
 # as soon as FMP has the day's close, and again whenever a daily source (VIX, 10-year yield, Cboe put/call)
-# still lags. Two evening runs pick up anything published late. Cron is in UTC: 20:00-23:40 UTC covers
-# 1:00-4:40pm PDT in summer and 12:00-3:40pm PST in winter (the probe finds nothing new before the close).
+# still lags. Two evening runs pick up anything published late. Cron is in UTC: 20:07-23:47 UTC covers
+# 1:07-4:47pm PDT in summer and 12:07-3:47pm PST in winter (the probe finds nothing new before the close).
+# Minutes are off :00 and :30, when GitHub most often delays or drops scheduled runs.
 # Each run logs in data/state/ready.json when each source first had the day, to tighten this schedule.
 on:
   schedule:
-    - cron: '0,20,40 20-23 * * 1-5'   # every 20 minutes around and after the close
-    - cron: '30 1,4 * * 2-6'          # 5:30pm and 8:30pm PST (6:30pm and 9:30pm PDT): late sources
+    - cron: '7,27,47 20-23 * * 1-5'   # every 20 minutes around and after the close
+    - cron: '37 1,4 * * 2-6'          # 5:37pm and 8:37pm PST (6:37pm and 9:37pm PDT): late sources
   workflow_dispatch:
     inputs:
       force:
