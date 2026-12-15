@@ -6,7 +6,12 @@ name: Update data and deploy
 # 1:07-4:47pm PDT in summer and 12:07-3:47pm PST in winter (the probe finds nothing new before the close).
 # Minutes are off :00 and :30, when GitHub most often delays or drops scheduled runs.
 # Each run logs in data/state/ready.json when each source first had the day, to tighten this schedule.
+# GitHub still starts scheduled runs hours late, so a Claude cloud task also pushes an empty commit to the
+# trigger-update branch at fixed times (weekdays 1:20pm, 2:20pm, 6:40pm Pacific); that push starts a run at once.
+# The job always checks out and updates main; the trigger branch carries nothing else.
 on:
+  push:
+    branches: [trigger-update]
   schedule:
     - cron: '7,27,47 20-23 * * 1-5'   # every 20 minutes around and after the close
     - cron: '37 1,4 * * 2-6'          # 5:37pm and 8:37pm PST (6:37pm and 9:37pm PDT): late sources
