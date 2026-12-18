@@ -49,7 +49,7 @@ Working rules:
 
 - **Every 5 minutes:** one FMP quote per holding (about 530, 2 minutes at the plan's 300 calls a minute), added in memory to the stored history as today's provisional close, then the daily scoring steps. A full update takes about 2 minutes 10 seconds.
 - **Live:** ETF prices, bitcoin, gold, breadth, trend and momentum. The up-volume signal uses today's share so far, weighted like an average full day. VXN has no live source, so its last close is moved by the VIX's change today. Valuation and the other panels keep their last daily value.
-- **Today chart:** each update also adds one point per tab (price, 20- and 50-day breadth, overall score) to the same file, about 79 by the close. They go with the file.
+- **Today chart:** each update also adds one point per tab (price, 20- and 50-day breadth, overall score and its σ) to the same file, about 79 by the close. They go with the file.
 - **Storage:** one file of about 50 KB, `live.json`, overwritten each time as the only commit on the `live` branch. `data/obs` is never touched. The page ignores the file once the daily data has that day, and the daily workflow then deletes the branch.
 - **If something fails:** an update needs fresh quotes for at least 97% of the holdings, otherwise the previous one stays up with its time shown. Holidays and early closes follow FMP's market hours.
 - **Starting it:** a push to `trigger-live`, a manual run, or GitHub's own (often late) schedule.

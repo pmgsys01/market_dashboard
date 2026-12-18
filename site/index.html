@@ -212,8 +212,11 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
 .mh-rng{font:inherit;font-size:var(--cds-font-size-caption);padding:4px 10px;border-radius:999px;border:1px solid var(--color-border-line);background-color:var(--color-bg);color:var(--color-fg);cursor:pointer;font-variant-numeric:tabular-nums}
 .mh-rng.on{background-color:var(--color-fg);color:var(--color-bg);border-color:var(--color-fg)}
 #histchart{min-height:1300px}
-.mh-today{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--cds-gap-sm)}
+.mh-today{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:var(--cds-gap-sm)}
 .mh-today .mh-card{padding:var(--cds-pad-md)}
+.mh-today .mh-card{display:flex;flex-direction:column}
+.mh-today .k{color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
+.mh-today .note{font-size:11px;line-height:1.4;color:var(--color-fg-muted);margin:2px 0 4px;flex:1}
 .mh-today .mh-legend{margin:2px 0 4px;min-height:1.5em;font-variant-numeric:tabular-nums}
 .mh-today .mh-chart{min-height:0;margin:0}
 .mh-tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--cds-gap-sm);min-height:150px}
@@ -385,16 +388,17 @@ dash.draw('today', (el) => {
   const clock = (m) => { const p = m - 180, h = Math.floor(p / 60); return ((h + 11) % 12 + 1) + ':' + String(p % 60).padStart(2, '0') + (h < 12 ? 'am' : 'pm'); };   // New York minutes, shown in Pacific time
   const usd = (q) => '$' + d3.format(',.2f')(q), pc = (q) => q.toFixed(1) + '%', sgn = (q, f) => (q > 0 ? '+' : q < 0 ? '−' : '') + f(Math.abs(q));
   const CH = [
-    { t: 'Price', f: usd, ax: d3.format(',~f'), s: [[1, v, dash.colors[0], prev.price]], ch: (q, p) => sgn((q / p - 1) * 100, (x) => x.toFixed(2) + '%') },
-    { t: 'Stocks above their average', f: pc, ax: (q) => q + '%', s: [[2, '20-day', dash.colors[0], prev.b20], [3, '50-day', dash.colors[1], prev.b50]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
-    { t: 'Overall score', f: (q) => q.toFixed(1), ax: (q) => q, s: [[4, 'Overall', dash.colors[0], prev.Overall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) }];
-  el.append(mhEl('h2', 'mh-h2', 'Today'), mhEl('p', 'mh-sub', 'One point every 5 minutes, ' + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the last daily close, and changes are measured from it. This chart disappears once the final close is in.'));
+    { t: 'Price', n: 'Solid = today, dashed = last close. Solid above dashed: up on the day.', f: usd, ax: d3.format(',~f'), s: [[1, v, dash.colors[0], prev.price]], ch: (q, p) => sgn((q / p - 1) * 100, (x) => x.toFixed(2) + '%') },
+    { t: 'Overall score', n: '0 bearish, 50 neutral, 100 bullish. Solid above dashed: healthier than at the last close.', dom: [0, 100], mid: 50, tk: [0, 25, 50, 75, 100], f: (q) => q.toFixed(1), ax: (q) => q, s: [[4, 'Overall', dash.colors[0], prev.Overall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
+    { t: 'Overall score, standard deviations from its 1-year average', n: 'How unusual the score is: 0 = its 1-year average, beyond ±2 = stretched. Dashed = last close.', dom: [-3, 3], mid: 0, tk: [-3, -2, -1, 0, 1, 2, 3], f: (q) => sgn(q, (x) => x.toFixed(2)) + 'σ', ax: (q) => sgn(q, (x) => x), s: [[5, 'Overall σ', dash.colors[0], prev.zOverall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
+    { t: 'Breadth: stocks above their 20- and 50-day average', pct: true, n: 'Solid = today, dashed = last close, same color. Solid above dashed: more stocks are joining the rise. Price up but solid flat or below: only a few big stocks are carrying it.', f: pc, ax: (q) => q + '%', s: [[2, '20-day', dash.colors[0], prev.b20], [3, '50-day', dash.colors[1], prev.b50]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) }];
+  el.append(mhEl('h2', 'mh-h2', 'Today'), mhEl('p', 'mh-sub', 'One point every 5 minutes, ' + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the last daily close, and changes are measured from it; the solid middle line is neutral (score 50, 0σ). This chart disappears once the final close is in.'));
   const grid = mhEl('div', 'mh-today'); el.append(grid);
   const show = [];
   CH.forEach((c) => {   // all the cards first, so each chart is measured at its final width
     const card = mhEl('div', 'mh-card'), k = mhEl('div', 'k', c.t + ' · ');
     c.tm = mhEl('span'); c.lg = mhEl('div', 'mh-legend'); c.box = mhEl('div', 'mh-chart');
-    k.append(c.tm); card.append(k, c.lg, c.box); grid.append(card);
+    k.append(c.tm); card.append(k, mhEl('div', 'note', c.n), c.lg, c.box); grid.append(card);
   });
   CH.forEach((c) => {
     const lg = c.lg, box = c.box;
@@ -402,13 +406,20 @@ dash.draw('today', (el) => {
     const x = d3.scaleLinear().domain([570, 960]).range([m.l, W - m.r]).clamp(true);
     const all = c.s.flatMap((s) => pts.map((p) => p[s[0]]).concat([s[3]])).filter((q) => q != null);
     const lo = d3.min(all), hi = d3.max(all), pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.002 || 1;
-    const y = d3.scaleLinear().domain([lo - pad, hi + pad]).nice(4).range([H - m.b, m.t]);
+    // scores and σ keep their full fixed scale; prices and breadth zoom to the day. A σ past ±3 is drawn at the edge.
+    const y = (c.dom ? d3.scaleLinear().domain(c.dom).clamp(true) : d3.scaleLinear().domain([lo - pad, hi + pad]).nice(4)).range([H - m.b, m.t]);
+    if (c.pct) y.domain([Math.max(0, y.domain()[0]), Math.min(100, y.domain()[1])]);
+    const tk = c.tk || y.ticks(4);
     const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).style('display', 'block').style('touch-action', 'pan-y').attr('role', 'img')
       .attr('aria-label', v + ' today, ' + c.t.toLowerCase() + ': ' + c.s.map((s) => s[1] + ' ' + (pts[pts.length - 1][s[0]] == null ? 'no reading' : c.f(pts[pts.length - 1][s[0]]))).join(', '));
-    svg.append('g').selectAll('line').data(y.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y).style('stroke', 'var(--cds-chart-grid)');
-    svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).ticks(4).tickFormat(c.ax).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+    svg.append('g').selectAll('line').data(tk).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).tickValues(tk).tickFormat(c.ax).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
     svg.append('g').attr('class', 'ax').attr('transform', 'translate(0,' + (H - m.b) + ')').call(d3.axisBottom(x).tickValues([600, 720, 840, 960]).tickFormat((q) => clock(q).replace(':00', '')).tickSize(0).tickPadding(6)).call((g) => { g.select('.domain').remove(); g.selectAll('text').filter((q) => q === 960).attr('text-anchor', 'end'); });
+    if (c.mid != null) svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(c.mid)).attr('y2', y(c.mid)).style('stroke', 'var(--cds-chart-reference)').attr('stroke-width', 1.5);   // neutral
     const cross = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').style('display', 'none');
+    // name each dashed line at the left: one line on the side away from the middle line, of two the higher one above and the lower below
+    const cl = c.s.filter((s) => s[3] != null).sort((a, b) => b[3] - a[3]);
+    const notes = cl.map((s, i) => [s, cl.length > 1 ? i === 0 : c.mid == null || s[3] >= c.mid]);
     const dots = c.s.map((s) => {
       if (s[3] != null) svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(s[3])).attr('y2', y(s[3])).style('stroke', c.s.length > 1 ? s[2] : 'var(--cds-chart-reference)').style('stroke-dasharray', '4 3').style('opacity', 0.7);
       // a gap of over 12 minutes (missed updates) breaks the line instead of bridging it
@@ -416,6 +427,8 @@ dash.draw('today', (el) => {
       seg.forEach((g) => svg.append('path').datum(g).attr('fill', 'none').style('stroke', s[2]).attr('stroke-width', 2).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('d', d3.line().defined((p) => p[s[0]] != null).x((p) => x(p[0])).y((p) => y(p[s[0]]))));
       return svg.append('circle').attr('r', 4).style('fill', s[2]).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
     });
+    notes.forEach(([s, up]) => svg.append('text').attr('class', 'mh-plabel').attr('x', m.l + 4).attr('y', y(s[3]) + (up ? -4 : 12))
+      .style('font-size', '10px').style('paint-order', 'stroke').style('stroke', 'var(--color-panel)').style('stroke-width', 3).text('last close' + (cl.length > 1 ? ', ' + s[1] : '') + ' ' + c.f(s[3])));
     show.push((p, hover) => {
       cross.style('display', hover ? null : 'none').attr('x1', x(p[0])).attr('x2', x(p[0]));
       dots.forEach((d, i) => { const q = p[c.s[i][0]]; d.style('display', q == null ? 'none' : null); if (q != null) d.attr('cx', x(p[0])).attr('cy', y(q)); });
@@ -667,7 +680,7 @@ dash.draw('hist', (el) => {
   if (maxOff > 0) nav.append(mhEl('span', null, window.mhOff > 0 ? 'Drag to scroll · double-click to jump to the latest' : 'Drag the chart right to see earlier dates'));
   el.append(nav);
   window.mhPanHidden = window.mhPanHidden || {};
-  const PANELS = [['P', 'Price', 150], ['BF', 'Breadth, fast (20-day)', 170], ['BS', 'Breadth, slow (50-day)', 170], ['V', 'Valuation', 110], ['M', 'Fed funds, gold, bitcoin & dollar', 254], ['E', 'Oil, natural gas & uranium', 254], ['C', 'CPI, PPI & PCE', 110], ['U', 'Labor market (coincident to lagging)', 244], ['O', 'Output and growth (coincident)', 120], ['L', 'Margin debt', 110], ['N', 'Put/call ratios', 150], ['A', 'NAAIM exposure', 110], ['S', 'Scores', 180], ['Z', 'σ', 150]];
+  const PANELS = [['P', 'Price', 150], ['S', 'Scores', 180], ['Z', 'σ', 150], ['BF', 'Breadth, fast (20-day)', 170], ['BS', 'Breadth, slow (50-day)', 170], ['V', 'Valuation', 110], ['M', 'Fed funds, gold, bitcoin & dollar', 254], ['E', 'Oil, natural gas & uranium', 254], ['C', 'CPI, PPI & PCE', 110], ['U', 'Labor market (coincident to lagging)', 244], ['O', 'Output and growth (coincident)', 120], ['L', 'Margin debt', 110], ['N', 'Put/call ratios', 150], ['A', 'NAAIM exposure', 110]];
   {
     const pb = mhEl('div', 'mh-rngs'); pb.style.cssText = 'flex-wrap:wrap;margin:2px 0 8px';
     pb.setAttribute('role', 'group'); pb.setAttribute('aria-label', 'Show or hide chart panels');

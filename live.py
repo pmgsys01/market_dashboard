@@ -11,7 +11,7 @@ today's values only (the latest ones, plus the day's points for the Today chart)
 branch, so nothing accumulates. data/obs is never written; the daily update stores the final close, the page
 then ignores the live file, and the daily workflow deletes the branch.
 """
-import argparse, concurrent.futures as cf, datetime as dt, json, os, shutil, subprocess, sys, tempfile, threading, time
+import argparse, concurrent.futures as cf, datetime as dt, json, os, shutil, statistics, subprocess, sys, tempfile, threading, time
 from zoneinfo import ZoneInfo
 
 import update
@@ -95,12 +95,24 @@ def build(workdir):
     return document(workdir, today, asof, last, daily)
 
 
+def sigma(scores):
+    """The last score's distance from its 1-year average in standard deviations, as export90 computes it, to two
+    decimals: the one-decimal value in the history moves in steps over a single day."""
+    w = [s for s in scores[-252:] if s is not None]
+    if len(w) < 200 or scores[-1] is None:
+        return None
+    return round((w[-1] - statistics.mean(w)) / statistics.stdev(w), 2)
+
+
 def document(workdir, today, asof, last, daily):
     """Today's values out of the scoring steps' full outputs."""
     load = lambda n: json.load(open(os.path.join(workdir, 'out', n + '.json')))['rows']
     extra = {k: round(daily[k], 2) for k in ('btc', 'gold') if k in daily}
+    hist, overall = load('history'), {}
+    for r in hist:   # each tab's rows are in date order
+        overall.setdefault(r['view'], []).append(r['Overall'])
     return {'date': today, 'asof': asof.isoformat(timespec='seconds'), 'after': last,
-            'history': [{**r, **extra} for r in load('history') if r['date'] == today],
+            'history': [{**r, **extra, 'zOverall2': sigma(overall[r['view']])} for r in hist if r['date'] == today],
             'scores': load('scores'),
             'signals': [{'view': r['view'], 'id': r['id'], **{k: r[k][-1] for k in 'svhl' if k in r}} for r in load('signals')]}
 
@@ -117,7 +129,7 @@ def publish(text):
 
 
 def earlier_points(today, pub):
-    """Today's points so far, {tab: [[minute, price, b20, b50, overall], ...]}: from the last file written here, or,
+    """Today's points so far, {tab: [[minute, price, b20, b50, overall, overall σ], ...]}: from the last file written here, or,
     when this job has just taken over from another one, from the published file."""
     if os.path.exists(OUT):
         d = json.load(open(OUT))
@@ -137,7 +149,7 @@ def add_point(doc, before):
     at = dt.datetime.fromisoformat(doc['asof']).astimezone(NY)
     m = at.hour * 60 + at.minute
     doc['today'] = {r['view']: [p for p in before.get(r['view'], []) if p[0] < m]
-                    + [[m, r['price'], r['b20'], r['b50'], r['Overall']]] for r in doc['history']}
+                    + [[m, r['price'], r['b20'], r['b50'], r['Overall'], r['zOverall2']]] for r in doc['history']}
 
 
 def once(workdir, pub):
