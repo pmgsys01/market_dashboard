@@ -17,6 +17,12 @@ brent,daily,daily/series,FMP BZUSD,USD per barrel,same day,"ICE Brent crude oil 
 natgas,daily,daily/series,FRED DHHNGSP (EIA),USD per MMBtu,about 1 day,"Henry Hub natural gas spot price, from 1997; FMP Starter can't serve natural gas futures"
 pc_calls,daily,daily/series,Cboe daily market statistics,contracts,same day,"Equity-option call volume, Nov 2006 on"
 pc_puts,daily,daily/series,Cboe daily market statistics,contracts,same day,"Equity-option put volume, Nov 2006 on"
+pc_tot_calls,daily,daily/series,"Cboe archive file to 2019-10-04, then Cboe daily market statistics",contracts,same day,"All Cboe options (total) call volume, Nov 2006 on"
+pc_tot_puts,daily,daily/series,"Cboe archive file to 2019-10-04, then Cboe daily market statistics",contracts,same day,"All Cboe options (total) put volume, Nov 2006 on"
+pc_idx_calls,daily,daily/series,"Cboe archive file to 2019-10-04, then Cboe daily market statistics",contracts,same day,"Index-option call volume, Nov 2006 on"
+pc_idx_puts,daily,daily/series,"Cboe archive file to 2019-10-04, then Cboe daily market statistics",contracts,same day,"Index-option put volume, Nov 2006 on"
+pc_etp_calls,daily,daily/series,"Cboe archive file to 2019-10-04, then Cboe daily market statistics",contracts,same day,"Exchange-traded-product (ETF) option call volume, Nov 2006 on"
+pc_etp_puts,daily,daily/series,"Cboe archive file to 2019-10-04, then Cboe daily market statistics",contracts,same day,"Exchange-traded-product (ETF) option put volume, Nov 2006 on"
 claims,weekly,weekly/series.csv,FMP initialClaims,persons,week end + 5 days (Thursday),"Initial jobless claims, seasonally adjusted; dated by the week ending Saturday"
 cftc_oi,weekly,weekly/series.csv,CFTC Traders in Financial Futures (13874A),contracts,report date + 3 days (Friday),"E-mini S&P 500 open interest; dated by the Tuesday report date"
 cftc_lev_long,weekly,weekly/series.csv,CFTC Traders in Financial Futures (13874A),contracts,report date + 3 days (Friday),Leveraged funds long

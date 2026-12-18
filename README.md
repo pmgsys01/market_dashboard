@@ -63,7 +63,7 @@ Working rules:
 |---|---|
 | `daily/prices/YYYY.csv` | `date,ticker,close,volume,close_unadj`, 532 tickers from 1990 (`tickers.csv` keeps their order) |
 | `adjustments/close.csv` | `ticker,through,factor`: adjusted close = close × every factor whose `through` is on or after the date |
-| `daily/series/YYYY.csv` | `date,series,value`: vix, vxn, ust10y, gold, btc, dxy, wti, brent, natgas, pc_calls, pc_puts, idx_gspc/dji/ixic/rut |
+| `daily/series/YYYY.csv` | `date,series,value`: vix, vxn, ust10y, gold, btc, dxy, wti, brent, natgas, pc_calls, pc_puts (equity), pc_tot_*, pc_idx_*, pc_etp_* (total, index, ETF), idx_gspc/dji/ixic/rut |
 | `weekly/series.csv` | `date,series,value,released`: claims, cftc_*, naaim |
 | `monthly/series.csv` | `date,series,value,released` (date `YYYY-MM`): fed_funds, cpi, ppi_fd, ppi_fg, unrate, payrolls, indpro, margin_debt |
 | `quarterly/series.csv` | `date,series,value,released` (date `YYYY-Qn`): gdp |
@@ -100,7 +100,7 @@ When FMP's adjusted prices change for a dividend or split, `update.py` logs one 
 - **Output and growth:** real GDP and industrial production from FMP (from 1989); GDPNow and BEA's advance-release dates from the Atlanta Fed's GDPTrackingModelDataAndForecasts.xlsx (every nowcast since Aug 2011), downloaded on every run.
 - **Revisions:** macro values are overwritten with the latest revised figure. FMP series (fed funds, CPI, unemployment, payrolls, claims, GDP, industrial production) refetch the current and previous calendar years on every run, and their whole history on the first run of each month (recorded in `data/state/full_refetch.json`; force it with `--full-macro`), which picks up annual revisions. PPI refetches FRED's full series and margin debt FINRA's whole workbook on every run; CFTC rechecks the last 26 weeks.
 - **FRED:** unreachable from some networks (connection resets); only the PPI step depends on it.
-- **Put/call:** Cboe equity-option put/call volumes, Nov 2006 on: Cboe's free archive to Oct 2019, then Cboe's daily market statistics page (cboe.com/markets/us/options/market-statistics/daily?dt=YYYY-MM-DD), one page per trading day. `update.py` fetches every weekday since the last saved day and stops at the first failed request, so the next run resumes without leaving a gap.
+- **Put/call:** Cboe put/call volumes for equity, index, ETF and total options, Nov 2006 on: Cboe's free archive files to Oct 2019, then Cboe's daily market statistics page (cboe.com/markets/us/options/market-statistics/daily?dt=YYYY-MM-DD), one page per trading day. `update.py` fetches every weekday since the last saved day and stops at the first failed request, so the next run resumes without leaving a gap. Total, index and ETF history since Oct 2019 was added later: each run fills 300 missing days (4 pages at a time, oldest first), and the probe asks for a full run until none are left.
 - **NAAIM:** free public table only (index.naaim.org/embeddable/table: about the latest 2.5 years, ~3 months behind). `update.py` merges new weeks into the `naaim` series on every run, so new readings appear once NAAIM releases them to the free table; older history needs a NAAIM subscription.
 
 ## Publishing

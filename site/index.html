@@ -219,7 +219,7 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
 <p class="mh-sub"><b>Labor market (coincident to lagging) panel.</b> Jobs are half of the Fed's dual mandate and the main source of household income. Top: the unemployment rate, with nonfarm payrolls as bars, the monthly change in jobs averaged over the last 3 months to smooth out single-month noise; both come from the jobs report and step in on the first Friday of the next month. Bottom: the Sahm Rule indicator, the 3-month average unemployment rate minus its lowest 3-month average over the previous 12 months; a reading of 0.50 or more (the shaded zone above the dashed line) has marked the start of every US recession since 1970, though it fired in Aug 2024 without one. It is computed here from today's revised unemployment rates, so it can differ slightly from the Fed's real-time version. Initial jobless claims are new filings for unemployment benefits, weekly and seasonally adjusted, shown as a 4-week average from the Thursday each week is released; because they are weekly they turn earliest, which makes them the leading part of the panel. The Sahm scale stops at 3 points and the claims scale at the 99th percentile, so 2020 is clipped; the readings line shows the true values. Payrolls and unemployment are core inputs the NBER uses to date recessions. All of it is the same on every tab.</p>
 <p class="mh-sub"><b>Output and growth (coincident) panel.</b> The most direct read on whether the economy is expanding. Real GDP growth is the change from the previous quarter at an annual rate, BEA's headline figure, shown from the day of BEA's first (advance) estimate, about four weeks after the quarter ends (later in 2025–26, when the shutdown delayed releases); like the other macro figures it is today's revised number, not what was first reported. GDPNow is the Atlanta Fed's running estimate of the current quarter's GDP growth, built from the data released so far; each value is shown from the day it was published, from Aug 2011, when the model starts. Industrial production is the Federal Reserve's index of factory, mining and utility output, shown as % change from a year earlier from about the 17th of the next month; it is one of the measures the NBER uses to date recessions, and a fall below zero has accompanied most of them. The scale is set by the 1st–99th percentile of readings, so 2020's extreme quarters are clipped at the edge; the readings line shows the true values.</p>
 <p class="mh-sub"><b>Positioning panel.</b> Three public gauges of how much risk investors are carrying, standing in for the hedge-fund leverage data that prime brokers share only with clients. Margin debt is the money investors have borrowed against stocks at US brokerages (FINRA), shown as % change from a year earlier; it starts in 1997 and appears from about the 20th of the next month, when FINRA publishes. Hedge funds' net S&amp;P futures is the CFTC's "leveraged funds" group in E-mini S&amp;P 500 futures, long minus short as % of all open contracts; it starts in mid-2006, is measured each Tuesday and appears from that Friday's release. It is often negative because many hedge funds short futures to hedge stocks they own, so watch its swings rather than its sign.</p>
-<p class="mh-sub"><b>Sentiment panel.</b> The put/call ratio is put option volume ÷ call option volume, averaged over 5 days: high readings mean traders are paying up for protection (fear, often near lows), low readings mean they are chasing upside (greed). It is Cboe's equity-option ratio from Nov 2006 on: Cboe's free archive through Oct 2019, then its daily market statistics, the same series. The NAAIM Exposure Index is a weekly survey of active managers' stock exposure (0 = none, 100 = fully invested, up to 200 = leveraged); the free public table only goes back to Feb 2024 and runs about three months behind, and the full history needs a NAAIM subscription. The margin debt history is FINRA's own file as republished by thetrading.tools, with the latest year checked against finra.org.</p>
+<p class="mh-sub"><b>Put/call panel.</b> A put/call ratio is put option volume ÷ call option volume, averaged over 5 days: high readings mean traders are paying up for protection (fear, often near lows), low readings mean they are chasing upside (greed). Four Cboe ratios share one scale, from Nov 2006 on (Cboe's free archive files through Oct 2019, then its daily market statistics pages): <b>equity</b> (options on single stocks, the classic sentiment gauge, usually 0.4–0.8), <b>index</b> (SPX and other index options, mostly institutional hedging, usually near or above 1), <b>ETF</b> (options on exchange-traded funds such as SPY and QQQ) and <b>total</b> (all of them together; CNN's Fear & Greed put/call tracks this one most closely, though not exactly). Each type has its own normal level, so compare a line with its own history rather than with the others. One-day spikes in put volume, like several in December 2022, move the 5-day average for a week without any broad selling. The NAAIM Exposure Index, in its own panel below, is a weekly survey of active managers' stock exposure (0 = none, 100 = fully invested, up to 200 = leveraged); the free public table only goes back to Feb 2024 and runs about three months behind, and the full history needs a NAAIM subscription. The margin debt history is FINRA's own file as republished by thetrading.tools, with the latest year checked against finra.org.</p>
 </details>
 </div>
 
@@ -506,7 +506,7 @@ dash.draw('hist', (el) => {
   if (!mhState(el, h.status, 'the price and score history')) return;
   const v = window.mhView;
   const parse = d3.utcParse('%Y-%m-%d');
-  const all = h.data.filter((r) => r.view === v).map((r) => ({ d: parse(r.date), price: +r.price, ff: r.ff == null ? null : +r.ff, gold: r.gold == null ? null : +r.gold, btc: r.btc == null ? null : +r.btc, dxy: r.dxy == null ? null : +r.dxy, wti: r.wti == null ? null : +r.wti, brent: r.brent == null ? null : +r.brent, natgas: r.natgas == null ? null : +r.natgas, urn: r.urn == null ? null : +r.urn, urnM: r.urnM, cpiY: r.cpiY == null ? null : +r.cpiY, ppiY: r.ppiY == null ? null : +r.ppiY, pceY: r.pceY == null ? null : +r.pceY, pcecY: r.pcecY == null ? null : +r.pcecY, pceM: r.pceYM, unr: r.unr == null ? null : +r.unr, unrM: r.unrM, jobs3: r.jobs3 == null ? null : +r.jobs3, jobs3M: r.jobs3M, sahm: r.sahm == null ? null : +r.sahm, sahmM: r.sahmM, claims4: r.claims4 == null ? null : +r.claims4, claims4M: r.claims4M, gdpQ: r.gdpQ == null ? null : +r.gdpQ, gdpQM: r.gdpQM, gnow: r.gnow == null ? null : +r.gnow, gnowM: r.gnowM, ipY: r.ipY == null ? null : +r.ipY, ipYM: r.ipYM, cpiM: r.cpiYM, mdY: r.mdY == null ? null : +r.mdY, mdB: r.mdB, mdM: r.mdM, lev: r.lev == null ? null : +r.lev, levD: r.levD, naaim: r.naaim == null ? null : +r.naaim, pcr: r.pcr == null ? null : +r.pcr, pcrS: r.pcrS, val: { pe: r.pe, cape: r.cape, ps: r.ps, gap: r.eyGap, zpe: r.z_pe, zcape: r.z_cape, zps: r.z_ps, zgap: r.z_eyGap, pcape: r.p_cape, pps: r.p_ps, ppe: r.p_pe, pgap: r.p_eyGap }, fund: { Hold: r.fundHold == null ? null : +r.fundHold, Sig: r.fundSig1Y == null ? null : +r.fundSig1Y, H3: r.fund3M == null ? null : +r.fund3M, H12: r.fund12M == null ? null : +r.fund12M }, zw: r.zweig == null ? null : +r.zweig, wa: r.wadt == null ? null : +r.wadt, Overall: r.Overall == null ? null : +r.Overall, Trend: r.Trend == null ? null : +r.Trend, Breadth: r.Breadth == null ? null : +r.Breadth, Momentum: r.Momentum == null ? null : +r.Momentum, Thrust: r.Thrust == null ? null : +r.Thrust, z: { Overall: r.zOverall, Trend: r.zTrend, Breadth: r.zBreadth, Momentum: r.zMomentum, Thrust: r.zThrust } })).sort((a, b) => a.d - b.d);
+  const all = h.data.filter((r) => r.view === v).map((r) => ({ d: parse(r.date), price: +r.price, ff: r.ff == null ? null : +r.ff, gold: r.gold == null ? null : +r.gold, btc: r.btc == null ? null : +r.btc, dxy: r.dxy == null ? null : +r.dxy, wti: r.wti == null ? null : +r.wti, brent: r.brent == null ? null : +r.brent, natgas: r.natgas == null ? null : +r.natgas, urn: r.urn == null ? null : +r.urn, urnM: r.urnM, cpiY: r.cpiY == null ? null : +r.cpiY, ppiY: r.ppiY == null ? null : +r.ppiY, pceY: r.pceY == null ? null : +r.pceY, pcecY: r.pcecY == null ? null : +r.pcecY, pceM: r.pceYM, unr: r.unr == null ? null : +r.unr, unrM: r.unrM, jobs3: r.jobs3 == null ? null : +r.jobs3, jobs3M: r.jobs3M, sahm: r.sahm == null ? null : +r.sahm, sahmM: r.sahmM, claims4: r.claims4 == null ? null : +r.claims4, claims4M: r.claims4M, gdpQ: r.gdpQ == null ? null : +r.gdpQ, gdpQM: r.gdpQM, gnow: r.gnow == null ? null : +r.gnow, gnowM: r.gnowM, ipY: r.ipY == null ? null : +r.ipY, ipYM: r.ipYM, cpiM: r.cpiYM, mdY: r.mdY == null ? null : +r.mdY, mdB: r.mdB, mdM: r.mdM, lev: r.lev == null ? null : +r.lev, levD: r.levD, naaim: r.naaim == null ? null : +r.naaim, pcr: r.pcr == null ? null : +r.pcr, pcrT: r.pcrT == null ? null : +r.pcrT, pcrI: r.pcrI == null ? null : +r.pcrI, pcrE: r.pcrE == null ? null : +r.pcrE, pcrS: r.pcrS, val: { pe: r.pe, cape: r.cape, ps: r.ps, gap: r.eyGap, zpe: r.z_pe, zcape: r.z_cape, zps: r.z_ps, zgap: r.z_eyGap, pcape: r.p_cape, pps: r.p_ps, ppe: r.p_pe, pgap: r.p_eyGap }, fund: { Hold: r.fundHold == null ? null : +r.fundHold, Sig: r.fundSig1Y == null ? null : +r.fundSig1Y, H3: r.fund3M == null ? null : +r.fund3M, H12: r.fund12M == null ? null : +r.fund12M }, zw: r.zweig == null ? null : +r.zweig, wa: r.wadt == null ? null : +r.wadt, Overall: r.Overall == null ? null : +r.Overall, Trend: r.Trend == null ? null : +r.Trend, Breadth: r.Breadth == null ? null : +r.Breadth, Momentum: r.Momentum == null ? null : +r.Momentum, Thrust: r.Thrust == null ? null : +r.Thrust, z: { Overall: r.zOverall, Trend: r.zTrend, Breadth: r.zBreadth, Momentum: r.zMomentum, Thrust: r.zThrust } })).sort((a, b) => a.d - b.d);
   const n = Math.min(window.mhRange || 63, all.length);
   const maxOff = Math.max(0, all.length - n);
   window.mhOff = Math.max(0, Math.min(window.mhOff || 0, maxOff));
@@ -531,7 +531,7 @@ dash.draw('hist', (el) => {
   if (maxOff > 0) nav.append(mhEl('span', null, window.mhOff > 0 ? 'Drag to scroll · double-click to jump to the latest' : 'Drag the chart right to see earlier dates'));
   el.append(nav);
   window.mhPanHidden = window.mhPanHidden || {};
-  const PANELS = [['P', 'Price', 150], ['V', 'Valuation', 110], ['M', 'Fed funds, gold, bitcoin & dollar', 254], ['E', 'Oil, natural gas & uranium', 254], ['C', 'CPI, PPI & PCE', 110], ['U', 'Labor market (coincident to lagging)', 244], ['O', 'Output and growth (coincident)', 120], ['L', 'Margin debt', 110], ['N', 'Sentiment', 110], ['S', 'Scores', 180], ['Z', 'σ', 150]];
+  const PANELS = [['P', 'Price', 150], ['V', 'Valuation', 110], ['M', 'Fed funds, gold, bitcoin & dollar', 254], ['E', 'Oil, natural gas & uranium', 254], ['C', 'CPI, PPI & PCE', 110], ['U', 'Labor market (coincident to lagging)', 244], ['O', 'Output and growth (coincident)', 120], ['L', 'Margin debt', 110], ['N', 'Put/call ratios', 150], ['A', 'NAAIM exposure', 110], ['S', 'Scores', 180], ['Z', 'σ', 150]];
   {
     const pb = mhEl('div', 'mh-rngs'); pb.style.cssText = 'flex-wrap:wrap;margin:2px 0 8px';
     pb.setAttribute('role', 'group'); pb.setAttribute('aria-label', 'Show or hide chart panels');
@@ -554,7 +554,7 @@ dash.draw('hist', (el) => {
   const m = { l: lw, r: 46 };
   const LY = {};
   { let t = 32, k = 0; PANELS.forEach((p) => { if (window.mhPanHidden[p[0]]) { LY[p[0]] = { t: 20000 + 400 * k++, h: p[2], off: true }; return; } if (p[0] === 'Z' && t > 32) t += 4; LY[p[0]] = { t, h: p[2] }; t += p[2] + 44; }); }
-  const P = LY.P, V = LY.V, M = LY.M, E = LY.E, C = LY.C, U = LY.U, O = LY.O, L = LY.L, N = LY.N, S = LY.S, Z = LY.Z;
+  const P = LY.P, V = LY.V, M = LY.M, E = LY.E, C = LY.C, U = LY.U, O = LY.O, L = LY.L, N = LY.N, A = LY.A, S = LY.S, Z = LY.Z;
   const visP = PANELS.map((p) => LY[p[0]]).filter((q) => !q.off);
   const T0 = visP[0].t, B = visP[visP.length - 1].t + visP[visP.length - 1].h, H = B + 26;
   el.style.minHeight = (H + 180) + 'px';
@@ -854,27 +854,33 @@ dash.draw('hist', (el) => {
         stepLine(yL, 'lev', LVC, 1.5, null);
         stepLine(yL, 'mdY', MDC, 2, null);
       } else noData(L, 'No leverage data for this period (margin debt starts 1997, futures positioning 2006)');
-      // 5. Sentiment: put/call (left) and NAAIM (right)
+      // 5. Sentiment: put/call; NAAIM in its own panel below
       window.mhYP = null;
-      const PCC = '#e8590c';
-      lab(N, [['Sentiment · '], ['Put/call ratio, 5-day avg (left)', PCC], [' · '], ['NAAIM exposure (right, 3-mo lag)', NAC]]);
-      const pv = rows.map((r) => r.pcr).filter((q) => q != null);
+      // Four Cboe put/call ratios on one scale: total (thick), equity, index and ETF; 5-day averages.
+      const PCK = [['pcrI', 'Index', '#7048e8', 1.25], ['pcrE', 'ETF', '#d6336c', 1.25], ['pcr', 'Equity', '#1c7ed6', 1.5], ['pcrT', 'Total', '#e8590c', 2.25]];
+      lab(N, [['Put/call ratios, 5-day avg · '], ['Total', '#e8590c'], [' · '], ['Equity', '#1c7ed6'], [' · '], ['Index', '#7048e8'], [' · '], ['ETF', '#d6336c'], [' (Cboe; above 1 = more puts than calls)']]);
+      const pv = rows.flatMap((r) => [r.pcr, r.pcrT, r.pcrI, r.pcrE]).filter((q) => q != null);
       const nv = rows.map((r) => r.naaim).filter((q) => q != null);
       if (pv.length) {
-        const plo = d3.min(pv), phi = d3.max(pv), pp = Math.max(0.05, (phi - plo) * 0.08);
-        const yPC = d3.scaleLinear().domain([Math.max(0, plo - pp), phi + pp]).nice(3).range([N.t + N.h, N.t]);
+        const plo = d3.min(pv), phi = d3.max(pv), pp = Math.max(0.05, (phi - plo) * 0.06);
+        const yPC = d3.scaleLinear().domain([Math.max(0, plo - pp), phi + pp]).nice(4).range([N.t + N.h, N.t]);
         window.mhYP = yPC;
-        svg.append('g').selectAll('line').data(yPC.ticks(3)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yPC).attr('y2', yPC).style('stroke', 'var(--cds-chart-grid)');
-        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yPC).ticks(3).tickFormat(d3.format('.2f')).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
-        svg.append('path').datum(rows).attr('fill', 'none').style('stroke', PCC).attr('stroke-width', 1.75).attr('stroke-linejoin', 'round').attr('d', d3.line().defined((r) => r.pcr != null).x((r) => x(r.d)).y((r) => yPC(r.pcr)));
+        svg.append('g').selectAll('line').data(yPC.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yPC).attr('y2', yPC).style('stroke', (t) => t === 1 ? 'var(--cds-chart-axis)' : 'var(--cds-chart-grid)').style('stroke-dasharray', (t) => t === 1 ? '3 3' : null);
+        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yPC).ticks(4).tickFormat(d3.format('.2f')).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yPC).ticks(4).tickFormat(d3.format('.2f')).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
+        PCK.forEach(([k, , c, w]) => svg.append('path').datum(rows).attr('fill', 'none').style('stroke', c).attr('stroke-width', w).attr('stroke-linejoin', 'round').attr('d', d3.line().defined((r) => r[k] != null).x((r) => x(r.d)).y((r) => yPC(r[k]))));
       }
+      if (!pv.length) noData(N, 'No put/call data for this period (Nov 2006 on)');
+      // 6. NAAIM exposure: weekly survey of active managers (0 = no stocks, 100 = fully invested, up to 200 = leveraged)
+      lab(A, [['NAAIM exposure index', NAC], [' (weekly survey of active managers; 100 = fully invested; the free table runs about 3 months behind)']]);
       if (nv.length) {
-        const yN = d3.scaleLinear().domain([Math.min(0, d3.min(nv) - 10), Math.max(110, d3.max(nv) + 10)]).nice(3).range([N.t + N.h, N.t]);
+        const yN = d3.scaleLinear().domain([Math.min(0, d3.min(nv) - 10), Math.max(110, d3.max(nv) + 10)]).nice(4).range([A.t + A.h, A.t]);
         window.mhYN = yN;
-        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yN).ticks(3).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
-        stepLine(yN, 'naaim', NAC, 1.75, '4 2');
-      }
-      if (!pv.length && !nv.length) noData(N, 'No sentiment data for this period (put/call: Nov 2006 on; NAAIM: Feb 2024 on)');
+        svg.append('g').selectAll('line').data(yN.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', yN).attr('y2', yN).style('stroke', (t) => t === 0 ? 'var(--cds-chart-axis)' : 'var(--cds-chart-grid)').style('stroke-dasharray', (t) => t === 100 ? '3 3' : null);
+        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(yN).ticks(4).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+        svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + (W - m.r) + ',0)').call(d3.axisRight(yN).ticks(4).tickSize(0).tickPadding(4)).call((g) => g.select('.domain').remove());
+        stepLine(yN, 'naaim', NAC, 2, null);
+      } else noData(A, 'No NAAIM data for this period (the free table starts Feb 2024)');
     }
     if (gv.length) {
       const gmin = d3.min(gv), gmax = d3.max(gv), gp = (gmax - gmin) * 0.08 || gmax * 0.02 || 1;
@@ -910,7 +916,8 @@ dash.draw('hist', (el) => {
     if (py >= P.t && py <= P.t + P.h) return '$' + d3.format(',.2f')(yP.invert(py));
     if (py >= V.t && py <= V.t + V.h && window.mhYV) return VK.f(window.mhYV.invert(py));
     if (py >= L.t && py <= L.t + L.h && window.mhYL) return (window.mhYL.invert(py) > 0 ? '+' : '') + window.mhYL.invert(py).toFixed(1) + '%';
-    if (py >= N.t && py <= N.t + N.h && (window.mhYP || window.mhYN)) return [window.mhYP ? 'Put/call ' + window.mhYP.invert(py).toFixed(2) : null, window.mhYN ? 'NAAIM ' + Math.round(window.mhYN.invert(py)) : null].filter(Boolean).join(' · ');
+    if (py >= N.t && py <= N.t + N.h && window.mhYP) return 'Put/call ' + window.mhYP.invert(py).toFixed(2);
+    if (py >= A.t && py <= A.t + A.h && window.mhYN) return 'NAAIM ' + Math.round(window.mhYN.invert(py));
     if (py >= U.t && py <= U.t + 100 && (window.mhYU || window.mhYJ)) { const j = window.mhYJ ? Math.round(window.mhYJ.invert(py)) : null; return [window.mhYU ? 'Unemployment ' + window.mhYU.invert(py).toFixed(1) + '%' : null, j == null ? null : 'Payrolls ' + (j > 0 ? '+' : '') + d3.format(',')(j) + 'K'].filter(Boolean).join(' · '); }
     if (py >= U.t + 144 && py <= U.t + 244 && (window.mhYS2 || window.mhYCL)) return [window.mhYS2 ? 'Sahm ' + window.mhYS2.invert(py).toFixed(2) : null, window.mhYCL ? 'Claims ' + d3.format(',.0f')(window.mhYCL.invert(py)) + 'K' : null].filter(Boolean).join(' · ');
     if (py >= O.t && py <= O.t + O.h && window.mhYO) return (window.mhYO.invert(py) > 0 ? '+' : '') + window.mhYO.invert(py).toFixed(1) + '%';
@@ -925,7 +932,7 @@ dash.draw('hist', (el) => {
   };
   // Readings: a line under each panel's title with the values for the date under the cursor (the last day shown otherwise).
   const RO = {};
-  [['P', P], ['V', V], ['M', M], ['M2', { t: M.t + 154 }], ['E', E], ['E2', { t: E.t + 154 }], ['C', C], ['U1', { t: U.t }], ['U2', { t: U.t + 144 }], ['O', O], ['L', L], ['N', N], ['S', S], ['Z', Z]].forEach(([k, P0]) => {
+  [['P', P], ['V', V], ['M', M], ['M2', { t: M.t + 154 }], ['E', E], ['E2', { t: E.t + 154 }], ['C', C], ['U1', { t: U.t }], ['U2', { t: U.t + 144 }], ['O', O], ['L', L], ['N', N], ['A', A], ['S', S], ['Z', Z]].forEach(([k, P0]) => {
     RO[k] = svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P0.t - 6).style('fill', 'var(--color-fg)').style('font-variant-numeric', 'tabular-nums').style('pointer-events', 'none');
   });
   const setRO = (k, parts) => {
@@ -960,7 +967,9 @@ dash.draw('hist', (el) => {
     setRO('O', [['GDP ' + pct(r.gdpQ) + (r.gdpQM ? ' (' + r.gdpQM + ')' : ''), '#3b5bdb'], ['GDPNow ' + pct(r.gnow) + (r.gnowM ? ' (' + r.gnowM + ')' : ''), '#748ffc'], ['Ind. prod. ' + pct(r.ipY) + ' y/y' + mon(r.ipYM), '#0b7285']]);
     setRO('L', [['Margin debt ' + (r.mdY == null ? '—' : '$' + d3.format(',')(r.mdB) + 'B, ' + pct(r.mdY) + ' y/y' + mon(r.mdM)), '#f76707'],
       ['HF futures ' + pct(r.lev) + ' of OI' + (r.levD ? ' (as of ' + md(r.levD) + ')' : ''), '#7048e8']]);
-    setRO('N', [['Put/call ' + (r.pcr == null ? '—' : (+r.pcr).toFixed(2)), '#e8590c'], ['NAAIM ' + (r.naaim == null ? '—' : (+r.naaim).toFixed(0)), '#12b886']]);
+    const pc2 = (q) => q == null ? '—' : (+q).toFixed(2);
+    setRO('N', [['Total ' + pc2(r.pcrT), '#e8590c'], ['Equity ' + pc2(r.pcr), '#1c7ed6'], ['Index ' + pc2(r.pcrI), '#7048e8'], ['ETF ' + pc2(r.pcrE), '#d6336c']]);
+    setRO('A', [['NAAIM ' + (r.naaim == null ? '—' : (+r.naaim).toFixed(0)), '#12b886']]);
     setRO('S', keys.map((k) => [k + ' ' + Math.round(r[k]), col[k]]));
     setRO('Z', keys.map((k) => [k + ' ' + sg(r.z[k]), col[k]]));
   };

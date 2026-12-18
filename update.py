@@ -544,25 +544,68 @@ def update_margin():
         + (f' (workbook covers {min(vals)} to {max(vals)})' if vals else ' (workbook had no rows)'))
 
 
+# Cboe put/call products: page heading -> series prefix (series <prefix>_calls and <prefix>_puts).
+# Equity keeps its original names pc_calls / pc_puts.
+PC_KINDS = {'EQUITY OPTIONS': 'pc', 'SUM OF ALL PRODUCTS': 'pc_tot', 'INDEX OPTIONS': 'pc_idx',
+            'EXCHANGE TRADED PRODUCTS': 'pc_etp'}
+PC_ARCHIVE = {'pc_tot': 'totalpc', 'pc_idx': 'indexpc', 'pc_etp': 'etppc'}   # Cboe's free files, Nov 2006 - Oct 4 2019
+PC_PAGES_FROM = '2019-10-07'    # first day on the daily market statistics pages
+PC_BACKFILL = 300               # days of total/index/ETP history filled per run until complete
+
+
 def cboe_pc_day(day):
-    """Cboe equity-option call and put volume for one day from Cboe's daily market statistics page,
-    or None when the page has no data (weekend, holiday, not yet published)."""
+    """{prefix: (call volume, put volume)} for each Cboe product on one day's market statistics page, or None when
+    the page has no data (weekend, holiday, not yet published)."""
     import re
     b = get('https://www.cboe.com/markets/us/options/market-statistics/daily?dt=' + day, as_json=False)
     s = b.decode('utf-8', 'replace').replace('\\"', '"')
-    m = re.search(r'"EQUITY OPTIONS":\[\{"name":"VOLUME","call":(\d+),"put":(\d+)', s)
-    return (int(m[1]), int(m[2])) if m else None
+    out = {}
+    for head, pre in PC_KINDS.items():
+        m = re.search(re.escape('"' + head + '"') + r':\[\{"name":"VOLUME","call":(\d+),"put":(\d+)', s)
+        if m:
+            out[pre] = (int(m[1]), int(m[2]))
+    return out if out.get('pc', (0,))[0] > 0 else None
+
+
+def pc_backfill_left():
+    """Trading days since the pages began that still lack total/index/ETP volumes."""
+    have = store.read_daily('pc_tot_calls')
+    return sorted(d for d in store.read_daily('pc_calls') if d >= PC_PAGES_FROM and d not in have)
 
 
 def update_put_call():
-    """Cboe equity put/call volumes (series pc_calls, pc_puts), one page per weekday since the last saved day.
-    Stops at the first failed request so a gap is never skipped; the next run resumes there."""
-    calls, puts = {}, {}
+    """Cboe put/call volumes for equity, total, index and ETP options. Total, index and ETP history to Oct 2019
+    comes from Cboe's archive files (loaded once); after that, one daily market statistics page per weekday.
+    New days are fetched since the last saved one, stopping at the first failed request so a gap is never
+    skipped. Days since Oct 2019 that still lack total/index/ETP are filled PC_BACKFILL per run, oldest first."""
+    from concurrent.futures import ThreadPoolExecutor
+    got = {pre: ({}, {}) for pre in PC_KINDS.values()}
+
+    def keep(day, v):
+        for pre, (c, p) in v.items():
+            got[pre][0][day], got[pre][1][day] = c, p
 
     def save():
-        store.write_daily('pc_calls', calls)
-        store.write_daily('pc_puts', puts)
+        for pre, (c, p) in got.items():
+            store.write_daily(pre + '_calls', c)
+            store.write_daily(pre + '_puts', p)
 
+    for pre, f in PC_ARCHIVE.items():
+        if store.read_daily(pre + '_calls'):
+            continue
+        b = get(f'https://cdn.cboe.com/resources/options/volume_and_call_put_ratios/{f}.csv', as_json=False).decode()
+        c, p = {}, {}
+        for r in csv.reader(io.StringIO(b)):
+            if len(r) >= 3 and r[0].count('/') == 2 and r[1].strip().isdigit():
+                m, d, y = r[0].strip().split('/')
+                day = f'{y}-{int(m):02d}-{int(d):02d}'
+                if day < PC_PAGES_FROM and int(r[1]) > 0:
+                    c[day], p[day] = int(r[1]), int(r[2])
+        store.write_daily(pre + '_calls', c)
+        store.write_daily(pre + '_puts', p)
+        log(f'put/call {pre}: {len(c)} days from Cboe archive {f}.csv ({min(c)} to {max(c)})')
+
+    new = 0
     d = dt.date.fromisoformat(max(store.read_daily('pc_calls'))) + dt.timedelta(days=1)
     while d <= dt.date.today():
         if d.weekday() < 5:
@@ -572,16 +615,29 @@ def update_put_call():
             except Exception as e:  # noqa: BLE001
                 log(f'  put/call: stopped at {day} ({e}); resumes there next run')
                 break
-            if v and v[0] > 0:
-                calls[day], puts[day] = v
+            if v:
+                keep(day, v)
+                new += 1
                 if VERBOSE:
-                    log(f'  put/call {day} {v[1] / v[0]:.2f}')
-                if len(calls) % 50 == 0:
-                    save()
+                    log(f'  put/call {day} equity {v["pc"][1] / v["pc"][0]:.2f}')
             time.sleep(0.5)
         d += dt.timedelta(days=1)
+
+    left = pc_backfill_left()
+    todo = left[:PC_BACKFILL]
+    if todo:
+        def one(day):
+            try:
+                return day, cboe_pc_day(day)
+            except Exception:  # noqa: BLE001
+                return day, None
+        with ThreadPoolExecutor(4) as ex:
+            for day, v in ex.map(one, todo):
+                if v and 'pc_tot' in v:
+                    keep(day, {k: x for k, x in v.items() if k != 'pc'})
     save()
-    log(f'put/call (Cboe): +{len(calls)} days, latest {max(store.read_daily("pc_calls"))}')
+    log(f'put/call (Cboe): +{new} days, latest {max(store.read_daily("pc_calls"))}; total/index/ETP backfill '
+        f'{len(todo)} tried, {len(pc_backfill_left())} days still to fill')
 
 
 def update_naaim():
@@ -658,6 +714,8 @@ def probe():
         abs(theirs['adjClose'] / (float(ours['close']) * factor_after(store.adjustments().get('SPY', []), have)) - 1) > 1e-6
         or (ours['volume'] != '' and theirs.get('volume') is not None and abs(float(ours['volume']) - theirs['volume']) > 0.5)))
     lagging = [k for k, f in READY_SOURCES.items() if k != 'prices' and f() < have]
+    if pc_backfill_left():
+        lagging.append('put_call backfill')
     new = fmp_last > have or differs or bool(lagging)
     log(f'probe: store has SPY through {have}, FMP through {fmp_last} (closed through {cut})'
         + ('; FMP changed our last day' if differs else '') + f'; lagging {lagging} -> ' + ('update' if new else 'nothing new'))
