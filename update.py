@@ -14,7 +14,7 @@ NOTE: written in a sandbox that could not reach these APIs, so the fetchers
 are untested against live responses. Run once with --verbose and check the
 log before trusting a scheduled run.
 """
-import argparse, csv, datetime as dt, io, json, os, subprocess, sys, time
+import argparse, csv, datetime as dt, io, json, os, re, subprocess, sys, time
 import urllib.request, urllib.parse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -31,6 +31,14 @@ VERBOSE = False
 
 def log(*a):
     print(*a, flush=True)
+
+
+def warn(msg):
+    """Log a problem someone should look at, and show it on the GitHub run's summary page."""
+    log('!!', msg)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+            f.write(f'**Warning:** {msg}\n\n')
 
 
 def progress(step, i, n, t):
@@ -189,7 +197,9 @@ def update_vix_and_indexes():
 
 
 def update_income():
-    """Pull the latest 8 quarters for every current holding; merge by period end date."""
+    """Pull the latest 8 quarters for every current holding (200 for one whose stored quarters stop over a year
+    ago: a former member that came back); merge by period end date."""
+    old = iso(dt.date.today() - dt.timedelta(days=365))
     inc = store.read_income()
     keep = INCOME_KEEP
     changed = 0
@@ -198,7 +208,8 @@ def update_income():
         q = inc[t]
         progress('quarterly statements', i, len(cur), t)
         try:
-            rows = fmp('income-statement', symbol=t, period='quarter', limit=8)
+            rows = fmp('income-statement', symbol=t, period='quarter',
+                       limit=8 if q and max(x['date'] for x in q) > old else 200)
         except Exception:  # noqa: BLE001
             continue
         have = {x['date']: x for x in q}
@@ -218,13 +229,130 @@ INCOME_KEEP = ('date', 'filingDate', 'acceptedDate', 'period', 'fiscalYear', 're
                'revenue', 'weightedAverageShsOutDil', 'weightedAverageShsOut')
 
 
+# ---- member lists, checked against the funds' own published holdings
+SSGA = 'https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/etfs/us/holdings-daily-us-en-'
+INVESCO = 'https://dng-api.invesco.com/cache/v1/accounts/en_US/shareclasses/%s/holdings/fund?idType=cusip&productType=ETF'
+ISHARES = 'https://www.ishares.com/us/products/239705/ishares-semiconductor-etf/latest-holdings.csv'
+
+
+def ssga_holdings(etf):
+    """(as-of date, tickers) from State Street's daily holdings workbook."""
+    import openpyxl
+    ws = openpyxl.load_workbook(io.BytesIO(get(SSGA + etf.lower() + '.xlsx', as_json=False)), data_only=True).active
+    rows = [[str(c).strip() if c is not None else '' for c in r] for r in ws.iter_rows(values_only=True)]
+    asof = next(m.group(1) for r in rows for c in r if (m := re.search(r'As of (\d+-\w+-\d{4})', c)))
+    h = next(i for i, r in enumerate(rows) if 'Ticker' in r)
+    k = rows[h].index('Ticker')
+    return dt.datetime.strptime(asof, '%d-%b-%Y').date(), [r[k] for r in rows[h + 1:]]
+
+
+def invesco_holdings(cusip):
+    d = get(INVESCO % cusip)
+    return (dt.date.fromisoformat(d['effectiveDate'][:10]),
+            [r['ticker'] or '' for r in d['holdings'] if r['securityTypeCode'] in ('COM', 'ADR', 'DRNY', 'REIT')])
+
+
+def ishares_holdings():
+    rows = list(csv.reader(io.StringIO(get(ISHARES, as_json=False).decode('utf-8-sig'))))
+    asof = next(r[1] for r in rows if r and r[0].startswith('Fund Holdings as of'))
+    h = next(i for i, r in enumerate(rows) if r and r[0] == 'Ticker')
+    k = rows[h].index('Asset Class')
+    return (dt.datetime.strptime(asof, '%b %d, %Y').date(),
+            [r[0] for r in rows[h + 1:] if len(r) > k and r[k] == 'Equity'])
+
+
+# index: (fewest and most stocks a sound file can list, the funds that hold it)
+MEMBER_SOURCES = {
+    'sp500': (495, 510, {'SPY': lambda: ssga_holdings('SPY'), 'RSP': lambda: invesco_holdings('46137V357')}),
+    'ndx': (98, 106, {'QQQ': lambda: invesco_holdings('46090E103')}),
+    'dow': (30, 30, {'DIA': lambda: ssga_holdings('DIA')}),
+    'soxx': (27, 35, {'SOXX': ishares_holdings}),
+}
+MEMBER_FIELDS = ['ticker', 'added', 'removed', 'fmp']
+
+
+def fund_members(etf, source, lo, hi):
+    """(first day the list applies to, set of tickers). A fund trades at the close before an index change takes
+    effect, so its holdings as of one day are the members from the next weekday on."""
+    asof, raw = source()
+    if not 0 <= (dt.date.today() - asof).days <= 7:
+        raise ValueError(f'{etf} holdings file is dated {asof}')
+    # cash and merger leftovers have no ticker or one with digits (2602335D); share classes are BRK-B in our files
+    tick = {re.sub(r'[./ ]', '-', t.strip()) for t in raw}
+    tick = {t for t in tick if re.fullmatch(r'[A-Z]+(-[A-Z]+)?', t)}
+    if not lo <= len(tick) <= hi:
+        raise ValueError(f'{etf} holdings file lists {len(tick)} stocks, expected {lo} to {hi}')
+    eff = asof + dt.timedelta(days=1)
+    while eff.weekday() > 4:
+        eff += dt.timedelta(days=1)
+    return iso(eff), tick
+
+
+def check_index(idx):
+    """Compare one index's member file with the funds' holdings and write the changes. Returns a description."""
+    lo, hi, funds = MEMBER_SOURCES[idx]
+    lists = [fund_members(etf, src, lo, hi) for etf, src in funds.items()]
+    eff = max(e for e, _ in lists)
+    fp = os.path.join(DATA, 'reference/members', idx + '.csv')
+    rows = store.read_csv(fp)
+    # the list as of that day, so an older file never undoes a later change
+    ours = {r['ticker'] for r in rows if r['added'] <= eff and not (r['removed'] and r['removed'] <= eff)}
+    # a change counts only when every fund on the index shows it
+    new = set.intersection(*(t for _, t in lists)) - ours
+    gone = ours - set.union(*(t for _, t in lists))
+    # funds can settle a trade a day or two late: leave a ticker alone for a week after its last change
+    week = iso(dt.date.fromisoformat(eff) - dt.timedelta(days=7))
+    recent = {r['ticker'] for r in rows if max(r['added'], r['removed']) > week}
+    new, gone = sorted(new - recent), sorted(gone - recent)
+    if not (new or gone):
+        return f'{idx} {len(ours)} unchanged'
+    what = f'{idx} from {eff}: added {", ".join(new) or "none"}; removed {", ".join(gone) or "none"}'
+    if max(len(new), len(gone)) > max(5, 0.15 * len(ours)) or not lo <= len(ours) + len(new) - len(gone) <= hi:
+        raise ValueError(f'too many changes at once, not applied: {what}')
+    renamed = {}
+    if new and gone:
+        try:
+            renamed = {r['oldSymbol']: r['newSymbol'] for r in fmp('symbol-change', invalid='false', limit=3000) or []
+                       if r['oldSymbol'] in gone and r['newSymbol'] in new}
+        except Exception as e:  # noqa: BLE001  without it a rename is one removal and one addition, same prices
+            log('  symbol changes unavailable:', e)
+    reused = [t for t in new if any(r['ticker'] == t for r in rows)]
+    for r in rows:
+        if r['ticker'] in gone and not r['removed']:
+            r['removed'] = eff
+            r['fmp'] = r['fmp'] or renamed.get(r['ticker'], '')
+    rows += [{'ticker': t, 'added': eff, 'removed': '', 'fmp': ''} for t in new]
+    rows.sort(key=lambda r: (r['ticker'], r['added']))
+    store.write_if_changed(fp, store.to_csv(MEMBER_FIELDS, [[r[k] for k in MEMBER_FIELDS] for r in rows]))
+    if renamed:
+        what += '; renamed ' + ', '.join(f'{a} to {b}' for a, b in renamed.items())
+    if reused:
+        what += f'; {", ".join(reused)} was a member before (check that it is the same company)'
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+            f.write(f'Member change: {what}\n\n')
+    return what
+
+
+def update_members():
+    """Check every index's member list against the funds' published holdings, before any prices are fetched, so a
+    new member gets its history in the same run. A list that can't be checked stays as it is, with a warning."""
+    for idx in MEMBER_SOURCES:
+        try:
+            log('members:', check_index(idx))
+        except Exception as e:  # noqa: BLE001
+            warn(f'member list {idx} not checked, kept as it was: {e!r}')
+
+
 def holdings():
     """Every ticker the daily updates fetch: today's members of each index in data/reference/members (by the FMP
-    symbol that carries their prices) plus the ETFs themselves. Members FMP doesn't carry ('-') are left out."""
+    symbol that carries their prices) plus the ETFs themselves. Members FMP doesn't carry ('-') are left out.
+    A removed member stays for 5 more days, so its last closes as a member are stored."""
     out = list(ETFS)
+    keep = iso(dt.date.today() - dt.timedelta(days=5))
     for idx in sorted(set(store.config()['members'].values())):
         for _, _, removed, sym in store.members(idx):
-            if removed is None and sym and sym not in out:
+            if (removed is None or removed > keep) and sym and sym not in out:
                 out.append(sym)
     return out
 
@@ -243,8 +371,9 @@ def former_windows():
 
 
 def fmp_history(path, t, start='1990-01-01', end=None):
-    """Daily history from FMP in 15-year chunks (one call returns at most 5,000 days)."""
-    end = end or iso(dt.date.today())
+    """Daily history from FMP in 15-year chunks (one call returns at most 5,000 days), finished
+    trading days only."""
+    end = min(end or '9999', closed_through())
     rows, y0, y1 = {}, int(start[:4]), int(end[:4])
     for y in range(y0, y1 + 1, 15):
         frm, to = max(start, f'{y}-01-01'), min(end, f'{min(y + 14, y1)}-12-31')
@@ -329,11 +458,7 @@ def check_stale(days=5):
         if len([d for d in idx if d > last]) >= days:
             stale.append(f'{t} (last {last}, reference/skcb.json, updated by hand)')
     if stale:
-        msg = f'holdings with no price for {days}+ trading days (check data/reference): ' + ', '.join(stale)
-        log('!!', msg)
-        if os.environ.get('GITHUB_STEP_SUMMARY'):
-            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
-                f.write(f'**Warning:** {msg}\n\n')
+        warn(f'holdings with no price for {days}+ trading days (check data/reference): ' + ', '.join(stale))
     else:
         log(f'holdings: every holding has a price within the last {days} trading days')
 
@@ -739,7 +864,7 @@ def record_ready():
 def fetch_all():
     if not os.environ.get('FMP_API_KEY'):
         sys.exit('Set FMP_API_KEY (environment or .env file).')
-    for f in (backfill_new_tickers, update_prices, update_unadjusted_prices, update_vix_and_indexes, update_income,
+    for f in (update_members, backfill_new_tickers, update_prices, update_unadjusted_prices, update_vix_and_indexes, update_income,
               update_gdpnow,  # before realGDP: new quarters take their release date from BEA's list
               lambda: econ('federalFunds', 'fed_funds', 'monthly'), lambda: econ('CPI', 'cpi', 'monthly'),
               lambda: econ('unemploymentRate', 'unrate', 'monthly'),

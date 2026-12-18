@@ -65,7 +65,7 @@ jobs:
         if: steps.probe.outputs.new == 'true' || inputs.force
         run: |
           set -e
-          git add data/obs data/state
+          git add data/obs data/state data/reference/members
           if git diff --cached --quiet; then echo 'no data changes'; exit 0; fi
           asof=$(python -c "import sys;sys.path.insert(0,'pipeline');import store;print(store.last_price_date('SPY'))")
           # set in the repo config, not per command: a rebase onto a code push made during the run commits too
