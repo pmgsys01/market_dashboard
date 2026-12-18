@@ -141,7 +141,7 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
     }
     redrawAll();
   };
-  const liveInfo = () => (live && merged.live === live && merged.fits ? { asof: new Date(live.asof), date: live.date, after: live.after } : null);
+  const liveInfo = () => (live && merged.live === live && merged.fits ? { asof: new Date(live.asof), date: live.date, after: live.after, today: live.today || {} } : null);
   poll(true);
   setInterval(poll, 30e3);
   document.addEventListener('visibilitychange', () => poll());

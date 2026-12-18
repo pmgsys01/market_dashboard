@@ -49,6 +49,10 @@
 .mh-rng{font:inherit;font-size:var(--cds-font-size-caption);padding:4px 10px;border-radius:999px;border:1px solid var(--color-border-line);background-color:var(--color-bg);color:var(--color-fg);cursor:pointer;font-variant-numeric:tabular-nums}
 .mh-rng.on{background-color:var(--color-fg);color:var(--color-bg);border-color:var(--color-fg)}
 #histchart{min-height:1300px}
+.mh-today{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--cds-gap-sm)}
+.mh-today .mh-card{padding:var(--cds-pad-md)}
+.mh-today .mh-legend{margin:2px 0 4px;min-height:1.5em;font-variant-numeric:tabular-nums}
+.mh-today .mh-chart{min-height:0;margin:0}
 .mh-tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--cds-gap-sm);min-height:150px}
 .mh-tcard{border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-md);background:var(--color-bg)}
 .mh-tcard .t{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium)}
@@ -78,6 +82,7 @@
 <p class="mh-sub">Each chart places a section by its score (up and down) and how stretched that score is: its σ against its own 1-year average (left and right). Corners: Buy, a dip in an uptrend; Hold, strong but stretched; Watch, a selling climax; Sell, a bear-market rally. The 20 dots trace the last 20 trading days, pale for older and full color for recent; hover a dot for its date.</p>
 <div id="quads" class="dash-skeleton" data-draw="quads" data-source="history" style="min-height:300px"></div>
 
+<div id="today" data-draw="today" data-source="history"></div>
 
 <div class="mh-histhead">
 <h2 class="mh-h2" id="history">Major Charts</h2>
@@ -166,7 +171,7 @@ dash.calc('section_scores', {
 document.querySelectorAll('.mh-tab').forEach((b) => b.addEventListener('click', () => {
   window.mhView = b.dataset.view;
   document.querySelectorAll('.mh-tab').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
-  ['take', 'cards', 'quads', 'hist', 's-Trend', 's-Breadth', 's-Momentum', 'list-Trend', 'list-Breadth', 'list-Momentum'].forEach((n) => dash.draw(n));
+  ['take', 'cards', 'quads', 'today', 'hist', 's-Trend', 's-Breadth', 's-Momentum', 'list-Trend', 'list-Breadth', 'list-Momentum'].forEach((n) => dash.draw(n));
 }));
 </script>
 
@@ -205,6 +210,65 @@ dash.draw('take', (el) => {
     secs[0].section + ' is the strongest part at ', mark(secs[0].section, 'score', String(secs[0].score)), ' and ' + secs[2].section.toLowerCase() + ' the weakest at ', mark(secs[2].section, 'score', String(secs[2].score)), '. ',
     'The overall score has ' + (o.change_1w >= 0 ? 'risen' : 'fallen') + ' over the past week (', mark('Overall', 'change_1w', mhSigned(o.change_1w)), ') and ' + (o.change_1m >= 0 ? 'risen' : 'fallen') + ' over the past month (', mark('Overall', 'change_1m', mhSigned(o.change_1m)), ').'
   );
+});
+
+// Today, one point per 5-minute live update. Only there while live values are shown; gone once the daily close is in.
+dash.draw('today', (el) => {
+  const L = dash.live && dash.live(), v = window.mhView;
+  const pts = (L && L.today[v]) || [];
+  el.replaceChildren();
+  if (!pts.length) return;
+  const prev = dash.data('history').data.filter((r) => r.view === v && r.date === L.after)[0] || {};
+  const clock = (m) => { const p = m - 180, h = Math.floor(p / 60); return ((h + 11) % 12 + 1) + ':' + String(p % 60).padStart(2, '0') + (h < 12 ? 'am' : 'pm'); };   // New York minutes, shown in Pacific time
+  const usd = (q) => '$' + d3.format(',.2f')(q), pc = (q) => q.toFixed(1) + '%', sgn = (q, f) => (q > 0 ? '+' : q < 0 ? '−' : '') + f(Math.abs(q));
+  const CH = [
+    { t: 'Price', f: usd, ax: d3.format(',~f'), s: [[1, v, dash.colors[0], prev.price]], ch: (q, p) => sgn((q / p - 1) * 100, (x) => x.toFixed(2) + '%') },
+    { t: 'Stocks above their average', f: pc, ax: (q) => q + '%', s: [[2, '20-day', dash.colors[0], prev.b20], [3, '50-day', dash.colors[1], prev.b50]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
+    { t: 'Overall score', f: (q) => q.toFixed(1), ax: (q) => q, s: [[4, 'Overall', dash.colors[0], prev.Overall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) }];
+  el.append(mhEl('h2', 'mh-h2', 'Today'), mhEl('p', 'mh-sub', 'One point every 5 minutes, ' + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the last daily close, and changes are measured from it. This chart disappears once the final close is in.'));
+  const grid = mhEl('div', 'mh-today'); el.append(grid);
+  const show = [];
+  CH.forEach((c) => {   // all the cards first, so each chart is measured at its final width
+    const card = mhEl('div', 'mh-card'), k = mhEl('div', 'k', c.t + ' · ');
+    c.tm = mhEl('span'); c.lg = mhEl('div', 'mh-legend'); c.box = mhEl('div', 'mh-chart');
+    k.append(c.tm); card.append(k, c.lg, c.box); grid.append(card);
+  });
+  CH.forEach((c) => {
+    const lg = c.lg, box = c.box;
+    const W = box.clientWidth || 300, H = 150, m = { l: 40, r: 8, t: 8, b: 20 };
+    const x = d3.scaleLinear().domain([570, 960]).range([m.l, W - m.r]).clamp(true);
+    const all = c.s.flatMap((s) => pts.map((p) => p[s[0]]).concat([s[3]])).filter((q) => q != null);
+    const lo = d3.min(all), hi = d3.max(all), pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.002 || 1;
+    const y = d3.scaleLinear().domain([lo - pad, hi + pad]).nice(4).range([H - m.b, m.t]);
+    const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).style('display', 'block').style('touch-action', 'pan-y').attr('role', 'img')
+      .attr('aria-label', v + ' today, ' + c.t.toLowerCase() + ': ' + c.s.map((s) => s[1] + ' ' + (pts[pts.length - 1][s[0]] == null ? 'no reading' : c.f(pts[pts.length - 1][s[0]]))).join(', '));
+    svg.append('g').selectAll('line').data(y.ticks(4)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).ticks(4).tickFormat(c.ax).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
+    svg.append('g').attr('class', 'ax').attr('transform', 'translate(0,' + (H - m.b) + ')').call(d3.axisBottom(x).tickValues([600, 720, 840, 960]).tickFormat((q) => clock(q).replace(':00', '')).tickSize(0).tickPadding(6)).call((g) => { g.select('.domain').remove(); g.selectAll('text').filter((q) => q === 960).attr('text-anchor', 'end'); });
+    const cross = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').style('display', 'none');
+    const dots = c.s.map((s) => {
+      if (s[3] != null) svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(s[3])).attr('y2', y(s[3])).style('stroke', c.s.length > 1 ? s[2] : 'var(--cds-chart-reference)').style('stroke-dasharray', '4 3').style('opacity', 0.7);
+      // a gap of over 12 minutes (missed updates) breaks the line instead of bridging it
+      const seg = []; pts.forEach((p, i) => { if (!i || p[0] - pts[i - 1][0] > 12) seg.push([]); seg[seg.length - 1].push(p); });
+      seg.forEach((g) => svg.append('path').datum(g).attr('fill', 'none').style('stroke', s[2]).attr('stroke-width', 2).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('d', d3.line().defined((p) => p[s[0]] != null).x((p) => x(p[0])).y((p) => y(p[s[0]]))));
+      return svg.append('circle').attr('r', 4).style('fill', s[2]).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
+    });
+    show.push((p, hover) => {
+      cross.style('display', hover ? null : 'none').attr('x1', x(p[0])).attr('x2', x(p[0]));
+      dots.forEach((d, i) => { const q = p[c.s[i][0]]; d.style('display', q == null ? 'none' : null); if (q != null) d.attr('cx', x(p[0])).attr('cy', y(q)); });
+      c.tm.textContent = clock(p[0]);
+      lg.replaceChildren(...c.s.map((s) => {
+        const e = mhEl('span'), q = p[s[0]];
+        const b = mhEl('b', null, q == null ? '—' : c.f(q)); b.style.color = 'var(--color-fg)';
+        if (c.s.length > 1) { const i = mhEl('i'); i.style.background = s[2]; e.append(i, s[1] + ' '); }
+        e.append(b); if (q != null && s[3] != null) e.append(' (' + c.ch(q, s[3]) + ')');
+        return e;
+      }));
+    });
+    const at = (ev) => { const mx = x.invert(d3.pointer(ev, svg.node())[0]); const p = d3.least(pts, (q) => Math.abs(q[0] - mx)); show.forEach((f) => f(p, true)); };
+    svg.on('pointermove', at).on('pointerdown', at).on('pointerleave', () => show.forEach((f) => f(pts[pts.length - 1], false)));
+  });
+  show.forEach((f) => f(pts[pts.length - 1], false));
 });
 
 dash.draw('cards', (el) => {

@@ -7,7 +7,7 @@
 
 Each update fetches one quote per holding, adds them to the stored daily history in memory as today's
 provisional close, and runs the same scoring steps as the daily update. The result is one small file with
-today's values only. It overwrites the previous one: --publish force-pushes it as the only commit on the `live`
+today's values only (the latest ones, plus the day's points for the Today chart). It overwrites the previous one: --publish force-pushes it as the only commit on the `live`
 branch, so nothing accumulates. data/obs is never written; the daily update stores the final close, the page
 then ignores the live file, and the daily workflow deletes the branch.
 """
@@ -116,11 +116,41 @@ def publish(text):
     git('push', '-q', '-f', 'origin', git('commit-tree', tree, '-m', 'Live values') + ':refs/heads/live')
 
 
+def earlier_points(today, pub):
+    """Today's points so far, {tab: [[minute, price, b20, b50, overall], ...]}: from the last file written here, or,
+    when this job has just taken over from another one, from the published file."""
+    if os.path.exists(OUT):
+        d = json.load(open(OUT))
+        if d['date'] == today:
+            return d.get('today', {})
+    if pub:
+        git = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True)
+        if git('fetch', '-q', '--depth', '1', 'origin', 'live').returncode == 0:
+            d = json.loads(git('show', 'FETCH_HEAD:live.json').stdout or '{}')
+            if d.get('date') == today:
+                return d.get('today', {})
+    return {}
+
+
+def add_point(doc, before):
+    """Append this update to today's points. `minute` is New York time in minutes after midnight."""
+    at = dt.datetime.fromisoformat(doc['asof']).astimezone(NY)
+    m = at.hour * 60 + at.minute
+    doc['today'] = {r['view']: [p for p in before.get(r['view'], []) if p[0] < m]
+                    + [[m, r['price'], r['b20'], r['b50'], r['Overall']]] for r in doc['history']}
+
+
 def once(workdir, pub):
     t = time.time()
     doc = build(workdir)
     if doc is None:
         return False
+    try:
+        before = earlier_points(doc['date'], pub)
+    except Exception as e:  # noqa: BLE001  the latest values matter more than the day's earlier points
+        log("!! today's earlier points unavailable:", type(e).__name__)
+        before = {}
+    add_point(doc, before)
     text = json.dumps(doc, separators=(',', ':'))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT + '.tmp', 'w') as f:
