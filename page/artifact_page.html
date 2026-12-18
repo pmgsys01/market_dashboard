@@ -217,9 +217,9 @@ dash.draw('take', (el) => {
   );
 });
 
-// Today, one point per 5-minute live update. Only there while live values are shown; gone once the daily close is in.
+// One point per 5-minute live update, for today or, after the close, for the last session until the next one starts.
 dash.draw('today', (el) => {
-  const L = dash.live && dash.live(), v = window.mhView;
+  const L = dash.session && dash.session(), v = window.mhView;
   const pts = (L && L.today[v]) || [];
   el.replaceChildren();
   if (!pts.length) return;
@@ -231,7 +231,8 @@ dash.draw('today', (el) => {
     { t: 'Overall score', n: '0 bearish, 50 neutral, 100 bullish. Solid above dashed: healthier than at the last close.', dom: [0, 100], mid: 50, tk: [0, 25, 50, 75, 100], f: (q) => q.toFixed(1), ax: (q) => q, s: [[4, 'Overall', dash.colors[0], prev.Overall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
     { t: 'Overall score, standard deviations from its 1-year average', n: 'How unusual the score is: 0 = its 1-year average, beyond ±2 = stretched. Dashed = last close.', dom: [-3, 3], mid: 0, tk: [-3, -2, -1, 0, 1, 2, 3], f: (q) => sgn(q, (x) => x.toFixed(2)) + 'σ', ax: (q) => sgn(q, (x) => x), s: [[5, 'Overall σ', dash.colors[0], prev.zOverall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
     { t: 'Breadth: stocks above their 20- and 50-day average', pct: true, n: 'Solid = today, dashed = last close, same color. Solid above dashed: more stocks are joining the rise. Price up but solid flat or below: only a few big stocks are carrying it.', f: pc, ax: (q) => q + '%', s: [[2, '20-day', dash.colors[0], prev.b20], [3, '50-day', dash.colors[1], prev.b50]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) }];
-  el.append(mhEl('h2', 'mh-h2', 'Today'), mhEl('p', 'mh-sub', 'One point every 5 minutes, ' + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the last daily close, and changes are measured from it; the solid middle line is neutral (score 50, 0σ). This chart disappears once the final close is in.'));
+  const day = d3.utcFormat('%a %b %-d')(d3.utcParse('%Y-%m-%d')(L.date));
+  el.append(mhEl('h2', 'mh-h2', L.done ? 'Last session · ' + day : 'Today · ' + day), mhEl('p', 'mh-sub', 'One point every 5 minutes, ' + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the daily close before it, and changes are measured from it; the solid middle line is neutral (score 50, 0σ). ' + (L.done ? 'The final closing values are in the charts below. These graphs stay until the next trading day starts.' : 'These graphs stay up until the next trading day starts.')));
   const grid = mhEl('div', 'mh-today'); el.append(grid);
   const show = [];
   CH.forEach((c) => {   // all the cards first, so each chart is measured at its final width

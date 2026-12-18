@@ -40,7 +40,8 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
   const BASES = location.hostname.endsWith('github.io') ? ['data/out/']
     : new URLSearchParams(location.search).get('data') === 'local' ? ['data/out/', '../data/out/'] : [PUBLISHED];
   // Today's provisional values while the market is open (live.py): one small file, overwritten every 5 minutes.
-  // It only adds a day the daily data doesn't have yet; once the daily update stores that day it is ignored.
+  // It only adds a day the daily data doesn't have yet; once the daily update stores that day, only its 5-minute
+  // points are still shown (the Today section), until the next session's first update replaces the file.
   const LIVE = new URLSearchParams(location.search).get('data') === 'local' ? [['data/live/live.json'], ['../data/live/live.json']]
     : [['https://api.github.com/repos/pmgsys01/market_dashboard/contents/live.json?ref=live', { Accept: 'application/vnd.github.raw+json' }],
        ['https://raw.githubusercontent.com/pmgsys01/market_dashboard/live/live.json']];
@@ -121,27 +122,49 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
     }
     return gone ? null : undefined;   // undefined: could not ask, keep what is shown
   };
-  const marketTime = () => {   // weekdays 9:25am to 5pm New York: the session, and the daily update after it
+  const marketTime = () => {   // weekdays 9:25am to 7pm New York: the session, and the daily update after it
     const p = {};
     new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
     const t = +p.hour * 60 + +p.minute;
-    return !['Sat', 'Sun'].includes(p.weekday) && t >= 565 && t <= 1020;
+    return !['Sat', 'Sun'].includes(p.weekday) && t >= 565 && t <= 1140;
+  };
+  const newest = (rows) => rows.reduce((d, r) => (r.date > d ? r.date : d), '');
+  const publishedDay = async () => {   // the last day in the published daily data, from its smallest file
+    try {
+      const r = await fetch(BASES[0] + 'scores.json', { cache: 'no-cache' });
+      return r.ok ? String((await r.json()).meta.find((m) => m.label === 'As of').value).slice(0, 10) : '';
+    } catch (e) { return ''; }
   };
   let polled = 0;
   const poll = async (first) => {
     if (!first && (document.hidden || !marketTime() || Date.now() - polled < 115e3 || window.mhDrag || window.mhNavDrag)) return;
     polled = Date.now();
     const n = await getLive();
-    if (n === undefined || (n && live && n.asof === live.asof)) return;
-    const reload = !first && (n ? !!merged.live && !merged.fits : !!live);   // the daily data has moved on: fetch it again
-    live = n;
-    if (reload) {
-      await Promise.all(Object.keys(src).map((k) => load(k).then((rows) => { src[k] = { status: 'ok', data: rows }; }).catch(() => {})));
+    if (first) { live = n || null; redrawAll(); return; }
+    let changed = false;
+    const h = src.history;
+    if (h && h.status === 'ok') {   // a newer daily close is out: fetch the daily files again
+      const day = await publishedDay();
+      if (day > newest(h.data)) {
+        const got = await Promise.all(Object.keys(src).map((k) => load(k).then((rows) => [k, rows]).catch(() => null)));
+        if (!got.includes(null) && newest(got.find((g) => g[0] === 'history')[1]) >= day) {
+          got.forEach(([k, rows]) => { src[k] = { status: 'ok', data: rows }; });
+          changed = true;
+        }
+      }
     }
-    redrawAll();
+    if (n && (!live || n.asof !== live.asof)) { live = n; changed = true; }
+    if (changed) redrawAll();
   };
-  const liveInfo = () => (live && merged.live === live && merged.fits ? { asof: new Date(live.asof), date: live.date, after: live.after, today: live.today || {} } : null);
+  const liveInfo = () => (live && merged.live === live && merged.fits ? { asof: new Date(live.asof), date: live.date, after: live.after } : null);
+  // the 5-minute points of the last session: they stay up after its final close, until the next session's first update
+  const session = () => {
+    const h = data('history');
+    if (!live || !live.today || h.status !== 'ok') return null;
+    const done = !liveInfo();
+    return done && live.date > newest(src.history.data) ? null : { date: live.date, after: live.after, today: live.today, done };
+  };
   poll(true);
   setInterval(poll, 30e3);
   document.addEventListener('visibilitychange', () => poll());
@@ -154,7 +177,7 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
     });
   };
   const calc = (name, spec) => { calcs[name] = { inputs: spec.inputs || [], fn: spec.fn, out: null }; };
-  window.dash = { data, draw, calc, live: liveInfo, colors: ['#1e7bff', '#e8590c', '#2f9e44', '#ae3ec9', '#f2b705', '#0ca678', '#d6336c', '#495057'] };
+  window.dash = { data, draw, calc, live: liveInfo, session, colors: ['#1e7bff', '#e8590c', '#2f9e44', '#ae3ec9', '#f2b705', '#0ca678', '#d6336c', '#495057'] };
   let w = 0;
   addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; redrawAll(); } });
   addEventListener('DOMContentLoaded', () => { w = innerWidth; });
@@ -380,9 +403,9 @@ dash.draw('take', (el) => {
   );
 });
 
-// Today, one point per 5-minute live update. Only there while live values are shown; gone once the daily close is in.
+// One point per 5-minute live update, for today or, after the close, for the last session until the next one starts.
 dash.draw('today', (el) => {
-  const L = dash.live && dash.live(), v = window.mhView;
+  const L = dash.session && dash.session(), v = window.mhView;
   const pts = (L && L.today[v]) || [];
   el.replaceChildren();
   if (!pts.length) return;
@@ -394,7 +417,8 @@ dash.draw('today', (el) => {
     { t: 'Overall score', n: '0 bearish, 50 neutral, 100 bullish. Solid above dashed: healthier than at the last close.', dom: [0, 100], mid: 50, tk: [0, 25, 50, 75, 100], f: (q) => q.toFixed(1), ax: (q) => q, s: [[4, 'Overall', dash.colors[0], prev.Overall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
     { t: 'Overall score, standard deviations from its 1-year average', n: 'How unusual the score is: 0 = its 1-year average, beyond ±2 = stretched. Dashed = last close.', dom: [-3, 3], mid: 0, tk: [-3, -2, -1, 0, 1, 2, 3], f: (q) => sgn(q, (x) => x.toFixed(2)) + 'σ', ax: (q) => sgn(q, (x) => x), s: [[5, 'Overall σ', dash.colors[0], prev.zOverall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
     { t: 'Breadth: stocks above their 20- and 50-day average', pct: true, n: 'Solid = today, dashed = last close, same color. Solid above dashed: more stocks are joining the rise. Price up but solid flat or below: only a few big stocks are carrying it.', f: pc, ax: (q) => q + '%', s: [[2, '20-day', dash.colors[0], prev.b20], [3, '50-day', dash.colors[1], prev.b50]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) }];
-  el.append(mhEl('h2', 'mh-h2', 'Today'), mhEl('p', 'mh-sub', 'One point every 5 minutes, ' + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the last daily close, and changes are measured from it; the solid middle line is neutral (score 50, 0σ). This chart disappears once the final close is in.'));
+  const day = d3.utcFormat('%a %b %-d')(d3.utcParse('%Y-%m-%d')(L.date));
+  el.append(mhEl('h2', 'mh-h2', L.done ? 'Last session · ' + day : 'Today · ' + day), mhEl('p', 'mh-sub', 'One point every 5 minutes, ' + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the daily close before it, and changes are measured from it; the solid middle line is neutral (score 50, 0σ). ' + (L.done ? 'The final closing values are in the charts below. These graphs stay until the next trading day starts.' : 'These graphs stay up until the next trading day starts.')));
   const grid = mhEl('div', 'mh-today'); el.append(grid);
   const show = [];
   CH.forEach((c) => {   // all the cards first, so each chart is measured at its final width

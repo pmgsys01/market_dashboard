@@ -8,8 +8,8 @@
 Each update fetches one quote per holding, adds them to the stored daily history in memory as today's
 provisional close, and runs the same scoring steps as the daily update. The result is one small file with
 today's values only (the latest ones, plus the day's points for the Today chart). It overwrites the previous one: --publish force-pushes it as the only commit on the `live`
-branch, so nothing accumulates. data/obs is never written; the daily update stores the final close, the page
-then ignores the live file, and the daily workflow deletes the branch.
+branch, so nothing accumulates. data/obs is never written. Once the daily update has stored the final close, the
+page uses that and keeps only the 5-minute points, until the next session's first update overwrites the file.
 """
 import argparse, concurrent.futures as cf, datetime as dt, json, os, shutil, statistics, subprocess, sys, tempfile, threading, time
 from zoneinfo import ZoneInfo
