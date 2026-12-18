@@ -577,7 +577,7 @@ def update_put_call():
     """Cboe put/call volumes for equity, total, index and ETP options. Total, index and ETP history to Oct 2019
     comes from Cboe's archive files (loaded once); after that, one daily market statistics page per weekday.
     New days are fetched since the last saved one, stopping at the first failed request so a gap is never
-    skipped. Days since Oct 2019 that still lack total/index/ETP are filled PC_BACKFILL per run, oldest first."""
+    skipped. Days since Oct 2019 that still lack total/index/ETP are filled PC_BACKFILL per run, newest first."""
     from concurrent.futures import ThreadPoolExecutor
     got = {pre: ({}, {}) for pre in PC_KINDS.values()}
 
@@ -624,7 +624,7 @@ def update_put_call():
         d += dt.timedelta(days=1)
 
     left = pc_backfill_left()
-    todo = left[:PC_BACKFILL]
+    todo = left[-PC_BACKFILL:]   # newest first, so current readings show from the first run
     if todo:
         def one(day):
             try:
