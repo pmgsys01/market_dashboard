@@ -171,11 +171,12 @@ dash.calc('section_scores', {
 </script>
 
 <script>
-document.querySelectorAll('.mh-tab').forEach((b) => b.addEventListener('click', () => {
-  window.mhView = b.dataset.view;
-  document.querySelectorAll('.mh-tab').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+window.mhSetView = (v) => {
+  window.mhView = v;
+  document.querySelectorAll('.mh-tab[role=tab]').forEach((x) => { const on = x.dataset.view === v; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); });
   ['take', 'cards', 'quads', 'today', 'hist', 's-Trend', 's-Breadth', 's-Momentum', 'list-Trend', 'list-Breadth', 'list-Momentum'].forEach((n) => dash.draw(n));
-}));
+};
+document.querySelectorAll('.mh-tab[role=tab]').forEach((b) => b.addEventListener('click', () => window.mhSetView(b.dataset.view)));
 </script>
 
 <script>
@@ -543,7 +544,7 @@ dash.draw('hist', (el) => {
   const P = LY.P, BF = LY.BF, BS = LY.BS, V = LY.V, M = LY.M, E = LY.E, C = LY.C, U = LY.U, O = LY.O, L = LY.L, N = LY.N, A = LY.A, S = LY.S, Z = LY.Z;
   const visP = PANELS.map((p) => LY[p[0]]).filter((q) => !q.off);
   const T0 = visP[0].t, B = visP[visP.length - 1].t + visP[visP.length - 1].h, H = B + 26;
-  el.style.minHeight = (H + 180) + 'px';
+  el.style.minHeight = (H + 225) + 'px';
   yP.range([P.t + P.h, P.t]);
   const yS = d3.scaleLinear().domain([0, 100]).range([S.t + S.h, S.t]);
   const xi = d3.scaleLinear().domain([0, Math.max(1, rows.length - 1)]).range([m.l, W - m.r]);
@@ -620,6 +621,21 @@ dash.draw('hist', (el) => {
     }).on('focus', () => { window.mhNavFocus = true; nsv.select('rect').style('stroke', dash.colors[0]); })
       .on('blur', () => { const nd = nsv.node(); setTimeout(() => { if (nd.isConnected) window.mhNavFocus = false; }, 0); });   // a redraw also blurs it: keep focus then
     if (window.mhNavFocus) nsv.node().focus({ preventScroll: true });
+  }
+  {   // the ETF switch again, right above the price panel; it does the same as the tabs at the top of the page
+    const sw = mhEl('div', 'mh-tabs', null, { role: 'group', 'aria-label': 'Switch ETF' }); sw.style.margin = '4px 0 10px';
+    document.querySelectorAll('.mh-tab[role=tab]').forEach((t) => {
+      const on = t.dataset.view === v;
+      const b = mhEl('button', 'mh-tab' + (on ? ' on' : ''), t.dataset.view, { type: 'button', title: t.textContent, 'aria-pressed': on ? 'true' : 'false' });
+      b.addEventListener('click', () => {
+        const top = b.getBoundingClientRect().top;
+        window.mhSetView(t.dataset.view);
+        const n = [...el.querySelectorAll('.mh-tab')].find((x) => x.textContent === t.dataset.view);   // redrawn: keep it under the cursor, and focused
+        if (n) { window.scrollBy(0, n.getBoundingClientRect().top - top); n.focus({ preventScroll: true }); }
+      });
+      sw.append(b);
+    });
+    el.append(sw);
   }
   const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', v + ' price on top and its overall, trend, breadth and momentum scores below, over the last ' + rows.length + ' trading days');
   svg.append('text').attr('class', 'mh-plabel').attr('x', m.l).attr('y', P.t - 20).text(v + ' price ($, dividend-adjusted)');
