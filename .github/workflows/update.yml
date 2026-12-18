@@ -99,3 +99,12 @@ jobs:
             commit -q -m "Publish dashboard (data through $asof)"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
           echo "Deployed data through $asof" >> "$GITHUB_STEP_SUMMARY"
+
+      # The final close is published, so the day's 5-minute live file (live.yml) is no longer needed
+      - name: Drop the live file
+        if: steps.probe.outputs.new == 'true' || inputs.force
+        run: |
+          git fetch -q --depth 1 origin live 2>/dev/null || { echo 'no live file'; exit 0; }
+          day=$(git show FETCH_HEAD:live.json | python -c "import json,sys;print(json.load(sys.stdin)['date'])")
+          asof=$(python -c "import json;print(max(r['date'] for r in json.load(open('data/out/history.json'))['rows']))")
+          if [[ ! "$asof" < "$day" ]]; then git push -q origin --delete live; echo "live file for $day dropped"; else echo "live file for $day kept"; fi

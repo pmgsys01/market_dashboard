@@ -176,6 +176,17 @@ def write(freq, series, values):
 
 
 # ----------------------------------------------------------------- daily series (one file per year)
+def live():
+    """Today's provisional values while the market is open: {'date', 'close': {ticker: price}, 'volume': {ticker: so far}, 'daily': {series: value}}.
+    live.py writes them to a scratch file named by MHD_LIVE and runs the scoring steps on top of the stored data;
+    without that variable (every daily run) there are none. They are never written to data/obs."""
+    if 'live' not in _cache:
+        import json
+        fp = os.environ.get('MHD_LIVE')
+        _cache['live'] = json.load(open(fp)) if fp else None
+    return _cache['live']
+
+
 def _daily_files():
     return sorted(glob.glob(path('daily', 'series', '[0-9][0-9][0-9][0-9].csv')))
 
@@ -186,6 +197,8 @@ def _load_daily():
         for fp in _daily_files():
             for r in read_csv(fp):
                 rows[(r['series'], r['date'])] = r['value']
+        for s, v in (live() or {}).get('daily', {}).items():
+            rows[(s, live()['date'])] = v
         _cache['daily'] = rows
     return _cache['daily']
 
@@ -231,6 +244,11 @@ def read_prices():
         _cache['prices'] = pd.concat([pd.read_csv(f, dtype={'date': str, 'ticker': str}, keep_default_na=False,
                                                   na_values=['']) for f in fs], ignore_index=True) if fs else \
             pd.DataFrame(columns=['date', 'ticker', *PRICE_FIELDS])
+        if live():
+            px, vol = live()['close'], live()['volume']
+            _cache['prices'] = pd.concat([_cache['prices'], pd.DataFrame(
+                {'date': live()['date'], 'ticker': list(px), 'close': list(px.values()),
+                 'volume': [vol.get(t) for t in px]})], ignore_index=True)
     return _cache['prices']
 
 

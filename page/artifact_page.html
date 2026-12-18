@@ -181,8 +181,14 @@ window.mhState = (el, st, what) => {
 dash.draw('asof', (el) => {
   const h = dash.data('history');
   if (h.status !== 'ok' || !h.data.length) { el.textContent = '—'; return; }
-  const last = h.data.map((r) => r.date).sort().pop();
-  el.textContent = d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(last));
+  const L = dash.live && dash.live();
+  const last = L ? L.after : h.data.map((r) => r.date).sort().pop();
+  el.replaceChildren(d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(last)));
+  if (L) {
+    const t = L.asof.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const b = mhEl('b', null, 'Live: ' + t + ' Pacific'); b.style.color = 'var(--color-ok)';
+    el.append('. ', b, ', updated every 5 minutes while the market is open. Prices, bitcoin, gold, breadth, trend and momentum are live and provisional (VXN is estimated from the VIX); valuation and the other panels hold their last daily value');
+  }
 });
 
 dash.draw('take', (el) => {
@@ -864,7 +870,7 @@ dash.draw('hist', (el) => {
   const md = (s) => d3.utcFormat('%b %-d')(d3.utcParse('%Y-%m-%d')(s));
   const showReadings = (r) => {
     const last = r === rows[rows.length - 1];
-    rdEl.textContent = 'Readings for ' + d3.utcFormat('%a %b %-d, %Y')(r.d) + (last ? (window.mhOff > 0 ? ' (last day shown)' : ' (latest)') : '');
+    rdEl.textContent = 'Readings for ' + d3.utcFormat('%a %b %-d, %Y')(r.d) + (last ? (window.mhOff > 0 ? ' (last day shown)' : dash.live && dash.live() ? ' (live, provisional)' : ' (latest)') : '');
     setRO('P', [[v + ' $' + d3.format(',.2f')(r.price), zColor(r.z.Overall)]]);
     const zone = (q, zs) => { if (q == null) return ''; const u = zs.filter((z) => z[0] > 50 && q >= z[0])[0], l = zs.filter((z) => z[0] < 50 && q <= z[0]).pop(); return u ? ' (' + u[1] + ')' : l ? ' (' + l[1] + ')' : ''; };
     const b1 = (q) => q == null ? '—' : (+q).toFixed(1) + '%';

@@ -39,7 +39,13 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
   const PUBLISHED = 'https://pmgsys01.github.io/market_dashboard/data/out/';
   const BASES = location.hostname.endsWith('github.io') ? ['data/out/']
     : new URLSearchParams(location.search).get('data') === 'local' ? ['data/out/', '../data/out/'] : [PUBLISHED];
+  // Today's provisional values while the market is open (live.py): one small file, overwritten every 5 minutes.
+  // It only adds a day the daily data doesn't have yet; once the daily update stores that day it is ignored.
+  const LIVE = new URLSearchParams(location.search).get('data') === 'local' ? [['data/live/live.json'], ['../data/live/live.json']]
+    : [['https://api.github.com/repos/pmgsys01/market_dashboard/contents/live.json?ref=live', { Accept: 'application/vnd.github.raw+json' }],
+       ['https://raw.githubusercontent.com/pmgsys01/market_dashboard/live/live.json']];
   const src = {}, calcs = {}, draws = {};
+  let live = null, merged = {};
   let pending = false;
   const redrawAll = () => {
     if (pending) return;
@@ -77,8 +83,68 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
         .catch((e) => { console.error(e); src[name] = { status: 'error', data: [] }; })
         .then(redrawAll);
     }
-    return src[name];
+    return withLive(name);
   };
+  const withLive = (name) => {
+    const s = src[name], h = src.history;
+    if (!live || s.status !== 'ok' || !h || h.status !== 'ok') return s;
+    if (merged.live !== live || merged.h !== h.data) {
+      const last = {};   // each tab's last daily row: whatever isn't live keeps its last daily value
+      h.data.forEach((r) => { if (!last[r.view] || r.date > last[r.view].date) last[r.view] = r; });
+      const fits = last.SPY && last.SPY.date === live.after;   // scored on the same daily data this page has
+      merged = { live, h: h.data, last, fits, out: {} };
+    }
+    if (!merged.fits) return s;
+    const o = merged.out[name];
+    if (o && o.of === s.data) return o.r;
+    let d;
+    if (name === 'history') d = s.data.concat(live.history.map((r) => ({ ...merged.last[r.view], ...r })));
+    else if (name === 'scores') d = live.scores;
+    else {
+      const by = {};
+      live.signals.forEach((r) => { by[r.view + r.id] = r; });
+      const add = (r, k) => (Array.isArray(r[k]) ? { [k]: r[k].concat([by[r.view + r.id] ? by[r.view + r.id][k] : null]) } : {});
+      d = s.data.map((r) => ({ ...r, ...add(r, 's'), ...add(r, 'v'), ...add(r, 'h'), ...add(r, 'l') }));
+    }
+    merged.out[name] = { of: s.data, r: { status: 'ok', data: d } };
+    return merged.out[name].r;
+  };
+  const getLive = async () => {
+    let gone = false;
+    for (const [url, headers] of LIVE) {
+      try {
+        const r = await fetch(url, { cache: 'no-cache', headers: headers || {} });
+        if (r.status === 404 && url.includes('api.github.com')) return null;   // no live branch: the daily data is final
+        if (r.ok) return await r.json();
+        gone = r.status === 404;
+      } catch (e) { /* try the next address */ }
+    }
+    return gone ? null : undefined;   // undefined: could not ask, keep what is shown
+  };
+  const marketTime = () => {   // weekdays 9:25am to 5pm New York: the session, and the daily update after it
+    const p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
+    const t = +p.hour * 60 + +p.minute;
+    return !['Sat', 'Sun'].includes(p.weekday) && t >= 565 && t <= 1020;
+  };
+  let polled = 0;
+  const poll = async (first) => {
+    if (!first && (document.hidden || !marketTime() || Date.now() - polled < 115e3 || window.mhDrag || window.mhNavDrag)) return;
+    polled = Date.now();
+    const n = await getLive();
+    if (n === undefined || (n && live && n.asof === live.asof)) return;
+    const reload = !first && (n ? !!merged.live && !merged.fits : !!live);   // the daily data has moved on: fetch it again
+    live = n;
+    if (reload) {
+      await Promise.all(Object.keys(src).map((k) => load(k).then((rows) => { src[k] = { status: 'ok', data: rows }; }).catch(() => {})));
+    }
+    redrawAll();
+  };
+  const liveInfo = () => (live && merged.live === live && merged.fits ? { asof: new Date(live.asof), date: live.date, after: live.after } : null);
+  poll(true);
+  setInterval(poll, 30e3);
+  document.addEventListener('visibilitychange', () => poll());
   const draw = (name, fn) => {
     if (fn) draws[name] = fn;
     const f = draws[name];
@@ -88,7 +154,7 @@ html,body{margin:0;background:var(--color-bg);color:var(--color-fg);font-family:
     });
   };
   const calc = (name, spec) => { calcs[name] = { inputs: spec.inputs || [], fn: spec.fn, out: null }; };
-  window.dash = { data, draw, calc, colors: ['#1e7bff', '#e8590c', '#2f9e44', '#ae3ec9', '#f2b705', '#0ca678', '#d6336c', '#495057'] };
+  window.dash = { data, draw, calc, live: liveInfo, colors: ['#1e7bff', '#e8590c', '#2f9e44', '#ae3ec9', '#f2b705', '#0ca678', '#d6336c', '#495057'] };
   let w = 0;
   addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; redrawAll(); } });
   addEventListener('DOMContentLoaded', () => { w = innerWidth; });
@@ -278,8 +344,14 @@ window.mhState = (el, st, what) => {
 dash.draw('asof', (el) => {
   const h = dash.data('history');
   if (h.status !== 'ok' || !h.data.length) { el.textContent = '—'; return; }
-  const last = h.data.map((r) => r.date).sort().pop();
-  el.textContent = d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(last));
+  const L = dash.live && dash.live();
+  const last = L ? L.after : h.data.map((r) => r.date).sort().pop();
+  el.replaceChildren(d3.utcFormat('%b %-d, %Y')(d3.utcParse('%Y-%m-%d')(last)));
+  if (L) {
+    const t = L.asof.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const b = mhEl('b', null, 'Live: ' + t + ' Pacific'); b.style.color = 'var(--color-ok)';
+    el.append('. ', b, ', updated every 5 minutes while the market is open. Prices, bitcoin, gold, breadth, trend and momentum are live and provisional (VXN is estimated from the VIX); valuation and the other panels hold their last daily value');
+  }
 });
 
 dash.draw('take', (el) => {
@@ -961,7 +1033,7 @@ dash.draw('hist', (el) => {
   const md = (s) => d3.utcFormat('%b %-d')(d3.utcParse('%Y-%m-%d')(s));
   const showReadings = (r) => {
     const last = r === rows[rows.length - 1];
-    rdEl.textContent = 'Readings for ' + d3.utcFormat('%a %b %-d, %Y')(r.d) + (last ? (window.mhOff > 0 ? ' (last day shown)' : ' (latest)') : '');
+    rdEl.textContent = 'Readings for ' + d3.utcFormat('%a %b %-d, %Y')(r.d) + (last ? (window.mhOff > 0 ? ' (last day shown)' : dash.live && dash.live() ? ' (live, provisional)' : ' (latest)') : '');
     setRO('P', [[v + ' $' + d3.format(',.2f')(r.price), zColor(r.z.Overall)]]);
     const zone = (q, zs) => { if (q == null) return ''; const u = zs.filter((z) => z[0] > 50 && q >= z[0])[0], l = zs.filter((z) => z[0] < 50 && q <= z[0]).pop(); return u ? ' (' + u[1] + ')' : l ? ' (' + l[1] + ')' : ''; };
     const b1 = (q) => q == null ? '—' : (+q).toFixed(1) + '%';

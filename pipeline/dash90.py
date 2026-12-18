@@ -106,6 +106,8 @@ for v in ETF:
     ind['M_mco']=(osc, lin(osc,-100,100))
     summ=osc.cumsum(); x=summ-summ.shift(10); ind['M_msi']=(x, lin(x,-500,500))
     upv=on(hv*(ch>0)).sum(axis=1).where(live); totv=on(hv*(ch!=0)).sum(axis=1).where(live)
+    if store.live():   # a part day: keep today's up-volume share, weighted like an average full day
+        day=totv.iloc[-5:-1].mean(); upv.iloc[-1]*=day/totv.iloc[-1]; totv.iloc[-1]=day
     x=upv.rolling(5).sum()/totv.rolling(5).sum()*100; ind['M_upv']=(x, lin(x,16.41,77.88))
     x=A.rolling(5).sum()/(A+Dn).rolling(5).sum()*100; ind['M_wadt']=(x, lin(x,19.05,73.66))
     x=(P/P.shift(5)-1)*100; ind['M_wspt']=(x, lin(x,-13.85,10.05))

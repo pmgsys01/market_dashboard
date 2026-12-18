@@ -1,0 +1,56 @@
+name: Live values
+
+# While the market is open, live.py recalculates today's scores every 5 minutes and overwrites one small file
+# on the `live` branch (always a single commit). Nothing is added to main. The daily workflow (update.yml)
+# deletes the branch once the final close is published.
+# One GitHub job may run 6 hours at most, so the session is split in two: until 12:45 New York, then to the close.
+# A Claude cloud task starts it by pushing an empty commit to trigger-live shortly before the open; GitHub's own
+# schedule is the backup, since it can start hours late. live.py waits for the open and stops by itself on holidays.
+on:
+  push:
+    branches: [trigger-live]
+  schedule:
+    - cron: '20 13 * * 1-5'   # 9:20am EDT, 8:20am EST
+  workflow_dispatch:
+
+permissions:
+  contents: write   # push the live branch
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  morning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Update every 5 minutes
+        env:
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+        run: python live.py --loop --publish --until 12:45
+
+  afternoon:
+    needs: morning
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Update every 5 minutes
+        env:
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+        run: python live.py --loop --publish

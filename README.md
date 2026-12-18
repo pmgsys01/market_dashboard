@@ -43,11 +43,23 @@ Working rules:
   one commit with the code and the converted data together; the next run carries on from it.
 - `python update.py --no-fetch` rebuilds `data/out/` locally for testing.
 
+## Live values while the market is open
+
+`.github/workflows/live.yml` runs `live.py` from 9:31am to just after 4pm New York time (6:31am to 1pm Pacific), weekdays:
+
+- **Every 5 minutes:** one FMP quote per holding (about 530, 2 minutes at the plan's 300 calls a minute), added in memory to the stored history as today's provisional close, then the daily scoring steps. A full update takes about 2 minutes 10 seconds.
+- **Live:** ETF prices, bitcoin, gold, breadth, trend and momentum. The up-volume signal uses today's share so far, weighted like an average full day. VXN has no live source, so its last close is moved by the VIX's change today. Valuation and the other panels keep their last daily value.
+- **Storage:** one 32 KB file, `live.json`, overwritten each time as the only commit on the `live` branch. `data/obs` is never touched. The page ignores the file once the daily data has that day, and the daily workflow then deletes the branch.
+- **If something fails:** an update needs fresh quotes for at least 97% of the holdings, otherwise the previous one stays up with its time shown. Holidays and early closes follow FMP's market hours.
+- **Starting it:** a push to `trigger-live`, a manual run, or GitHub's own (often late) schedule.
+- **Locally:** `python live.py` writes `data/live/live.json`, read by the page with `?data=local`.
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `update.py` | Incremental fetch + rebuild |
+| `live.py` | Today's provisional values every 5 minutes while the market is open (below) |
 | `pipeline/` | Build steps, run in this order from `data/`: dash90 → export90 → build_history90 → backtest → valuation → add_valuation → add_macro → add_macro2 → add_macro3 → add_macro4 → add_macro5 → add_labor → build_signals → build_scores |
 | `pipeline/store.py` | Reads and writes `data/obs/`; the only code that knows the file layout |
 | `data/obs/` | Every observation, as long-format CSV (below). `catalog.csv` lists each series: frequency, source, units, release rule |
