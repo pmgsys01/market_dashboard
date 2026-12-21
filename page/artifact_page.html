@@ -223,7 +223,11 @@ dash.draw('today', (el) => {
   const pts = (L && L.today[v]) || [];
   el.replaceChildren();
   if (!pts.length) return;
-  const prev = dash.data('history').data.filter((r) => r.view === v && r.date === L.after)[0] || {};
+  const hist = dash.data('history').data.filter((r) => r.view === v && r.date <= L.after).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const prev = hist.filter((r) => r.date === L.after)[0] || {};
+  // the last 5 daily closes before the session, drawn on the left in the same layout as the 5-minute points
+  const days = hist.slice(-5).map((r) => [null, r.price, r.b20, r.b50, r.Overall, r.zOverall, r.date]);
+  const dayFmt = (d) => d3.utcFormat('%a %b %-d')(d3.utcParse('%Y-%m-%d')(d)), md = (d) => d3.utcFormat('%-m/%-d')(d3.utcParse('%Y-%m-%d')(d));
   const clock = (m) => { const p = m - 180, h = Math.floor(p / 60); return ((h + 11) % 12 + 1) + ':' + String(p % 60).padStart(2, '0') + (h < 12 ? 'am' : 'pm'); };   // New York minutes, shown in Pacific time
   const usd = (q) => '$' + d3.format(',.2f')(q), pc = (q) => q.toFixed(1) + '%', sgn = (q, f) => (q > 0 ? '+' : q < 0 ? '−' : '') + f(Math.abs(q));
   const CH = [
@@ -232,7 +236,7 @@ dash.draw('today', (el) => {
     { t: 'Overall score, standard deviations from its 1-year average', n: 'How unusual the score is: 0 = its 1-year average, beyond ±2 = stretched. Dashed = last close.', dom: [-3, 3], mid: 0, tk: [-3, -2, -1, 0, 1, 2, 3], f: (q) => sgn(q, (x) => x.toFixed(2)) + 'σ', ax: (q) => sgn(q, (x) => x), s: [[5, 'Overall σ', dash.colors[0], prev.zOverall]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) },
     { t: 'Breadth: stocks above their 20- and 50-day average', pct: true, n: 'Solid = today, dashed = last close, same color. Solid above dashed: more stocks are joining the rise. Price up but solid flat or below: only a few big stocks are carrying it.', f: pc, ax: (q) => q + '%', s: [[2, '20-day', dash.colors[0], prev.b20], [3, '50-day', dash.colors[1], prev.b50]], ch: (q, p) => sgn(q - p, (x) => x.toFixed(1)) }];
   const day = d3.utcFormat('%a %b %-d')(d3.utcParse('%Y-%m-%d')(L.date));
-  el.append(mhEl('h2', 'mh-h2', L.done ? 'Last session · ' + day : 'Today · ' + day), mhEl('p', 'mh-sub', 'One point every 5 minutes, ' + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the daily close before it, and changes are measured from it; the solid middle line is neutral (score 50, 0σ). ' + (L.done ? 'The final closing values are in the charts below. These graphs stay until the next trading day starts.' : 'These graphs stay up until the next trading day starts.')));
+  el.append(mhEl('h2', 'mh-h2', L.done ? 'Last session · ' + day : 'Today · ' + day), mhEl('p', 'mh-sub', (days.length ? 'Left of the gap: the last ' + days.length + ' daily closes. Right: one point every 5 minutes, ' : 'One point every 5 minutes, ') + clock(pts[0][0]) + ' to ' + clock(pts[pts.length - 1][0]) + ' Pacific, provisional. Dashed lines mark the daily close before it, and changes are measured from it; the solid middle line is neutral (score 50, 0σ). ' + (L.done ? 'The final closing values are in the charts below. These graphs stay until the next trading day starts.' : 'These graphs stay up until the next trading day starts.')));
   const grid = mhEl('div', 'mh-today'); el.append(grid);
   const show = [];
   CH.forEach((c) => {   // all the cards first, so each chart is measured at its final width
@@ -243,8 +247,11 @@ dash.draw('today', (el) => {
   CH.forEach((c) => {
     const lg = c.lg, box = c.box;
     const W = box.clientWidth || 300, H = 150, m = { l: 40, r: 8, t: 8, b: 20 };
-    const x = d3.scaleLinear().domain([570, 960]).range([m.l, W - m.r]).clamp(true);
-    const all = c.s.flatMap((s) => pts.map((p) => p[s[0]]).concat([s[3]])).filter((q) => q != null);
+    const dw = days.length ? Math.round((W - m.l - m.r) * 0.24) : 0, gap = days.length ? 14 : 0;
+    const x = d3.scaleLinear().domain([570, 960]).range([m.l + dw + gap, W - m.r]).clamp(true);
+    const dx = d3.scalePoint().domain(days.map((p) => p[6])).range([m.l + 4, m.l + dw - 4]);
+    const X = (p) => (p[6] ? dx(p[6]) : x(p[0]));
+    const all = c.s.flatMap((s) => pts.concat(days).map((p) => p[s[0]]).concat([s[3]])).filter((q) => q != null);
     const lo = d3.min(all), hi = d3.max(all), pad = (hi - lo) * 0.1 || Math.abs(hi) * 0.002 || 1;
     // scores and σ keep their full fixed scale; prices and breadth zoom to the day. A σ past ±3 is drawn at the edge.
     const y = (c.dom ? d3.scaleLinear().domain(c.dom).clamp(true) : d3.scaleLinear().domain([lo - pad, hi + pad]).nice(4)).range([H - m.b, m.t]);
@@ -255,6 +262,11 @@ dash.draw('today', (el) => {
     svg.append('g').selectAll('line').data(tk).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y).style('stroke', 'var(--cds-chart-grid)');
     svg.append('g').attr('class', 'ax').attr('transform', 'translate(' + m.l + ',0)').call(d3.axisLeft(y).tickValues(tk).tickFormat(c.ax).tickSize(0).tickPadding(6)).call((g) => g.select('.domain').remove());
     svg.append('g').attr('class', 'ax').attr('transform', 'translate(0,' + (H - m.b) + ')').call(d3.axisBottom(x).tickValues([600, 720, 840, 960]).tickFormat((q) => clock(q).replace(':00', '')).tickSize(0).tickPadding(6)).call((g) => { g.select('.domain').remove(); g.selectAll('text').filter((q) => q === 960).attr('text-anchor', 'end'); });
+    if (days.length) {
+      const ends = [days[0], days[days.length - 1]].filter((p, i, a) => a.indexOf(p) === i);
+      svg.append('g').attr('class', 'ax').selectAll('text').data(ends).join('text').attr('x', X).attr('y', H - m.b + 14).attr('text-anchor', (p, i) => (i ? 'end' : 'start')).attr('dx', (p, i) => (i ? 4 : -4)).style('font-size', '10px').style('fill', 'currentColor').text((p) => md(p[6]));
+      svg.append('line').attr('x1', m.l + dw + gap / 2).attr('x2', m.l + dw + gap / 2).attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-grid)').style('stroke-dasharray', '2 2');
+    }
     if (c.mid != null) svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(c.mid)).attr('y2', y(c.mid)).style('stroke', 'var(--cds-chart-reference)').attr('stroke-width', 1.5);   // neutral
     const cross = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').style('display', 'none');
     // name each dashed line at the left: one line on the side away from the middle line, of two the higher one above and the lower below
@@ -265,14 +277,17 @@ dash.draw('today', (el) => {
       // a gap of over 12 minutes (missed updates) breaks the line instead of bridging it
       const seg = []; pts.forEach((p, i) => { if (!i || p[0] - pts[i - 1][0] > 12) seg.push([]); seg[seg.length - 1].push(p); });
       seg.forEach((g) => svg.append('path').datum(g).attr('fill', 'none').style('stroke', s[2]).attr('stroke-width', 2).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('d', d3.line().defined((p) => p[s[0]] != null).x((p) => x(p[0])).y((p) => y(p[s[0]]))));
+      const dd = days.filter((p) => p[s[0]] != null);
+      svg.append('path').datum(dd).attr('fill', 'none').style('stroke', s[2]).attr('stroke-width', 2).style('opacity', 0.6).attr('d', d3.line().x(X).y((p) => y(p[s[0]])));
+      svg.append('g').selectAll('circle').data(dd).join('circle').attr('r', 3).attr('cx', X).attr('cy', (p) => y(p[s[0]])).style('fill', s[2]).style('stroke', 'var(--color-panel)').attr('stroke-width', 1.5);
       return svg.append('circle').attr('r', 4).style('fill', s[2]).style('stroke', 'var(--color-panel)').attr('stroke-width', 2);
     });
-    notes.forEach(([s, up]) => svg.append('text').attr('class', 'mh-plabel').attr('x', m.l + 4).attr('y', y(s[3]) + (up ? -4 : 12))
+    notes.forEach(([s, up]) => svg.append('text').attr('class', 'mh-plabel').attr('x', x(570) + 4).attr('y', y(s[3]) + (up ? -4 : 12))
       .style('font-size', '10px').style('paint-order', 'stroke').style('stroke', 'var(--color-panel)').style('stroke-width', 3).text('last close' + (cl.length > 1 ? ', ' + s[1] : '') + ' ' + c.f(s[3])));
     show.push((p, hover) => {
-      cross.style('display', hover ? null : 'none').attr('x1', x(p[0])).attr('x2', x(p[0]));
-      dots.forEach((d, i) => { const q = p[c.s[i][0]]; d.style('display', q == null ? 'none' : null); if (q != null) d.attr('cx', x(p[0])).attr('cy', y(q)); });
-      c.tm.textContent = clock(p[0]);
+      cross.style('display', hover ? null : 'none').attr('x1', X(p)).attr('x2', X(p));
+      dots.forEach((d, i) => { const q = p[c.s[i][0]]; d.style('display', q == null ? 'none' : null); if (q != null) d.attr('cx', X(p)).attr('cy', y(q)); });
+      c.tm.textContent = p[6] ? dayFmt(p[6]) + ' close' : clock(p[0]);
       lg.replaceChildren(...c.s.map((s) => {
         const e = mhEl('span'), q = p[s[0]];
         const b = mhEl('b', null, q == null ? '—' : c.f(q)); b.style.color = 'var(--color-fg)';
@@ -281,7 +296,7 @@ dash.draw('today', (el) => {
         return e;
       }));
     });
-    const at = (ev) => { const mx = x.invert(d3.pointer(ev, svg.node())[0]); const p = d3.least(pts, (q) => Math.abs(q[0] - mx)); show.forEach((f) => f(p, true)); };
+    const at = (ev) => { const mx = d3.pointer(ev, svg.node())[0]; const p = d3.least(days.concat(pts), (q) => Math.abs(X(q) - mx)); show.forEach((f) => f(p, true)); };
     svg.on('pointermove', at).on('pointerdown', at).on('pointerleave', () => show.forEach((f) => f(pts[pts.length - 1], false)));
   });
   show.forEach((f) => f(pts[pts.length - 1], false));
